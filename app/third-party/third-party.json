@@ -1,0 +1,209 @@
+{
+  "libraries": [
+    {
+      "name": "Mermaid",
+      "version": "13.0.0",
+      "license": "MIT",
+      "files": [
+        {
+          "file": "mermaid/13.0.0/dist/mermaid.min.js",
+          "url": "https://cdn.jsdelivr.net/npm/mermaid@13.0.0/dist/mermaid.min.js",
+          "sha256": "bf855332d909c8a5ec994c173e012110dea009ff1fc5d562cd736a76d4971bc5",
+          "use": "engine"
+        },
+        {
+          "file": "mermaid/13.0.0/LICENSE",
+          "url": "https://cdn.jsdelivr.net/npm/mermaid@13.0.0/LICENSE",
+          "sha256": "15df3015b013b1cf80d70fcc108c59d5acb281dac7571379dc45c4e4e5be4aaf",
+          "use": "notice"
+        },
+        {
+          "file": "mermaid/13.0.0/THIRD_PARTY_NOTICES",
+          "url": "https://cdn.jsdelivr.net/npm/mermaid@13.0.0/THIRD_PARTY_NOTICES",
+          "sha256": "8cdcbe70c9eff247bebb673f13dd0042c7e4fc8e299b9ec34315bd9f3f201b86",
+          "use": "notice"
+        }
+      ]
+    },
+    {
+      "name": "draw.io",
+      "version": "32.8.8",
+      "license": "Apache-2.0",
+      "bundled_notices": "drawio-32.8.8-notices.txt",
+      "files": [
+        {
+          "file": "drawio/32.8.8/viewer-static.min.js",
+          "url": "https://raw.githubusercontent.com/jgraph/drawio/v32.8.8/src/main/webapp/js/viewer-static.min.js",
+          "sha256": "fa771ed674e879aaea50a9fe3fb5133c1be084c3943e8186313d28734b84ddce",
+          "use": "engine"
+        },
+        {
+          "file": "drawio/32.8.8/stencils.min.js",
+          "url": "https://raw.githubusercontent.com/jgraph/drawio/v32.8.8/src/main/webapp/js/stencils.min.js",
+          "sha256": "d36f8cd1c7e59f884446fa1d9f65b684b705b926e96210d4555b628c03c6b376",
+          "use": "engine"
+        },
+        {
+          "file": "drawio/32.8.8/drawio-elk.min.js",
+          "url": "https://raw.githubusercontent.com/jgraph/drawio/v32.8.8/src/main/webapp/js/elk/drawio-elk.min.js",
+          "sha256": "d90bbcb1105d4fe528dd7633f8f49889d155b8dd95e3d96b051041ec7cc15a96",
+          "use": "engine"
+        },
+        {
+          "file": "drawio/32.8.8/drawio-mermaid.min.js",
+          "url": "https://raw.githubusercontent.com/jgraph/drawio/v32.8.8/src/main/webapp/js/mermaid/drawio-mermaid.min.js",
+          "sha256": "c09eab395c20a5b39b40012fd38de4ffd3ea5408226cc16d7452c51246156fc5",
+          "use": "engine"
+        },
+        {
+          "file": "drawio/32.8.8/LICENSE",
+          "url": "https://raw.githubusercontent.com/jgraph/drawio/v32.8.8/LICENSE",
+          "sha256": "43070e2d4e532684de521b885f385d0841030efa2b1a20bafb76133a5e1379c1",
+          "use": "notice"
+        }
+      ]
+    },
+    {
+      "name": "PlantUML",
+      "version": "1.2026.10",
+      "license": "MIT",
+      "bundled_notices": "plantuml-1.2026.10-notices.txt",
+      "files": [
+        {
+          "file": "plantuml/1.2026.10/plantuml.js",
+          "url": "https://cdn.jsdelivr.net/npm/@plantuml/core@1.2026.10/plantuml.js",
+          "sha256": "c6664799aaa464319b5e1070a69850b93a7ea23ee41a23e920a8f2086e7da21c",
+          "use": "engine"
+        },
+        {
+          "file": "plantuml/1.2026.10/themes.js",
+          "url": "https://cdn.jsdelivr.net/npm/@plantuml/core@1.2026.10/themes.js",
+          "sha256": "6b6d2ef1590a29dfc24c1462b56dfd3b31757724da3627af5ea15dc1e991bb6d",
+          "use": "engine"
+        },
+        {
+          "file": "plantuml/1.2026.10/openiconic.js",
+          "url": "https://cdn.jsdelivr.net/npm/@plantuml/core@1.2026.10/openiconic.js",
+          "sha256": "b34a6d7c0315ad4c1d780bcfe92e7bfa89abbd4fa20ae419e3409f1cc4f56c52",
+          "use": "engine"
+        },
+        {
+          "file": "plantuml/1.2026.10/LICENSE",
+          "url": "https://cdn.jsdelivr.net/npm/@plantuml/core@1.2026.10/LICENSE",
+          "sha256": "b0475db7325c48eede0eee5e44aea92dad28c755aed4484a6cdde99cedea9446",
+          "use": "notice"
+        }
+      ]
+    },
+    {
+      "name": "C4-PlantUML",
+      "version": "2.14.0",
+      "license": "MIT",
+      "files": [
+        {
+          "file": "plantuml/1.2026.10/stdlib/c4.min.js",
+          "url": "https://raw.githubusercontent.com/plantuml/plantuml/v1.2026.10/src/main/teavm/stdlib/c4.min.js",
+          "sha256": "455ba941efb5b1bed8de33dd2f55db53c7be0de7f86aabe04bcbc3d1024051e7",
+          "use": "engine"
+        },
+        {
+          "file": "plantuml/1.2026.10/stdlib/c4-LICENSE",
+          "url": "https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/v2.14.0/LICENSE",
+          "sha256": "72b90d259fedc994910705546590d07ab5bc850581f89e5a4d96ee4052e6747f",
+          "use": "notice"
+        }
+      ]
+    },
+    {
+      "name": "Archimate-PlantUML",
+      "version": "3.2.2",
+      "license": "MIT",
+      "files": [
+        {
+          "file": "plantuml/1.2026.10/stdlib/archimate.min.js",
+          "url": "https://raw.githubusercontent.com/plantuml/plantuml/v1.2026.10/src/main/teavm/stdlib/archimate.min.js",
+          "sha256": "71474d49e5c0cbfa47d5f41c3fc7656f6715acb431678957d8e84e20564a1256",
+          "use": "engine"
+        },
+        {
+          "file": "plantuml/1.2026.10/stdlib/archimate-LICENSE",
+          "url": "https://raw.githubusercontent.com/plantuml-stdlib/Archimate-PlantUML/v3.2.2/LICENSE",
+          "sha256": "cbca6165b618433550f518b08c5dc7a08a46ce033863eb1ba2de8b43e4601900",
+          "use": "notice"
+        }
+      ]
+    },
+    {
+      "name": "D2.js",
+      "version": "0.4.0",
+      "license": "MPL-2.0",
+      "d2": "0.11.0",
+      "files": [
+        {
+          "file": "d2/0.4.0/index.js",
+          "url": "https://cdn.jsdelivr.net/npm/@d2lang/d2@0.4.0/dist/browser/index.js",
+          "sha256": "6a1ef58ef038cbe376fb8a0b051befe7f5b4e5469300d3c587487323f7c09057",
+          "use": "engine"
+        },
+        {
+          "file": "d2/0.4.0/worker.js",
+          "url": "https://cdn.jsdelivr.net/npm/@d2lang/d2@0.4.0/dist/browser/worker.js",
+          "sha256": "d0297b5d354f2db711bfc22d9899238ec487a2c0dd29a75d4b1cd018595a61d3",
+          "use": "engine"
+        },
+        {
+          "file": "d2/0.4.0/LICENSE.txt",
+          "url": "https://cdn.jsdelivr.net/npm/@d2lang/d2@0.4.0/LICENSE.txt",
+          "sha256": "97933e571f92c0b21e09a59fe67d7ce9a77d3eac5efe5f341756d5f93d191775",
+          "use": "notice"
+        },
+        {
+          "file": "d2/0.4.0/THIRD_PARTY_NOTICES.txt",
+          "url": "https://cdn.jsdelivr.net/npm/@d2lang/d2@0.4.0/THIRD_PARTY_NOTICES.txt",
+          "sha256": "6ca00aa321029f496da891f85f5bd363fa76b8fe8b52317bb3fe205dd88f22c4",
+          "use": "notice"
+        }
+      ]
+    },
+    {
+      "name": "Viz.js",
+      "version": "3.32.0",
+      "license": "MIT",
+      "graphviz": "16.1.3",
+      "bundled_notices": "viz-3.32.0-notices.txt",
+      "files": [
+        {
+          "file": "viz/3.32.0/viz-global.js",
+          "url": "https://cdn.jsdelivr.net/npm/@viz-js/viz@3.32.0/dist/viz-global.js",
+          "sha256": "b38fbaae1712eb5bf52e3e34da8f85d0b8cedff55f81bd4e2905f8e1ec77eb96",
+          "use": "engine"
+        },
+        {
+          "file": "viz/3.32.0/LICENSE",
+          "url": "https://raw.githubusercontent.com/mdaines/viz-js/eff7ab1daa7ed215c520703b6dd6cd8b960ffb32/LICENSE",
+          "sha256": "f1fb91bf7cbcb42b2af56949e4fa909e1979d5b57c2826cabacdb4b631457720",
+          "use": "notice"
+        }
+      ]
+    },
+    {
+      "name": "js-yaml",
+      "version": "5.6.1",
+      "license": "MIT",
+      "files": [
+        {
+          "file": "js-yaml/5.6.1/js-yaml.umd.min.js",
+          "url": "https://cdn.jsdelivr.net/npm/js-yaml@5.6.1/dist/browser/js-yaml.umd.min.js",
+          "sha256": "7ecffd6d0199987e6fbfb8ddf78965544b81bf2dc5bca8c3a920e53b1b058e75",
+          "use": "engine"
+        },
+        {
+          "file": "js-yaml/5.6.1/LICENSE",
+          "url": "https://cdn.jsdelivr.net/npm/js-yaml@5.6.1/LICENSE",
+          "sha256": "a07bc24468b9654ce76a547d47a2db282d07733b715db4c73a98bd63961f9550",
+          "use": "notice"
+        }
+      ]
+    }
+  ]
+}
