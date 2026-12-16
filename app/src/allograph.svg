@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="512" height="512" role="img" aria-labelledby="title">
+  <title id="title">allograph</title>
+  <!-- A shape held between the angle brackets of its source: the drawing and the text that makes it.
+       allograph.html has the same drawing in its rail, About box and tab icon. -->
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1b232d"/><stop offset="1" stop-color="#0a0e13"/></linearGradient>
+    <linearGradient id="edge" gradientUnits="userSpaceOnUse" x1="5" y1="6" x2="27" y2="27"><stop offset="0" stop-color="#5ff2d0"/><stop offset="1" stop-color="#38a6f6"/></linearGradient>
+  </defs>
+  <rect width="32" height="32" rx="8" fill="url(#tile)"/>
+  <rect x=".5" y=".5" width="31" height="31" rx="7.5" fill="none" stroke="#fff" stroke-opacity=".1"/>
+  <path d="M11 9.500 4.500 16 11 22.500M21 9.500 27.500 16 21 22.500" fill="none" stroke="url(#edge)" stroke-width="2.400" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M16 11.500 20.500 16 16 20.500 11.500 16z" fill="#fff"/>
+</svg>
