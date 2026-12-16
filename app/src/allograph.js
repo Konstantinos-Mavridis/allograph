@@ -1,0 +1,5605 @@
+/*! allograph - Copyright (C) 2026 Konstantinos Mavridis - SPDX-License-Identifier: AGPL-3.0-only */
+(() => {
+  'use strict';
+
+  const VERSION = '0.1.0';   // a release's tag must match it: v0.1.0
+
+  /* ============================================================
+     HELPERS
+     ============================================================ */
+  const $ = (id) => document.getElementById(id);
+  const isMac = /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent || '');
+  const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+  const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const icon = (name, cls = '') => `<svg class="ic ${cls}"><use href="#i-${name}"/></svg>`;
+  const baseName = (name) => name.replace(/\.[^./\\]+$/, '') || 'diagram';
+  // The editor holds Mermaid source, a draw.io file (which is XML), PlantUML source or a graph in
+  // Graphviz's DOT language. Mermaid never starts with "<", and only PlantUML starts with
+  // "@start", after any comment lines. DOT starts with "graph" or "digraph", as old Mermaid
+  // flowcharts do ("graph TD"), but in DOT a brace follows, after at most a name. Each comment
+  // before it is taken whole (the lookahead), so a long one can't be read in many ways.
+  const isDrawio = (src) => /^\s*</.test(src);
+  const isPlantuml = (src) => /^(?:\s*'[^\n]*\n)*\s*@start/i.test(src);
+  const isDot = (src) => /^(?:\s|(?=((?:\/\/|#)[^\n]*|\/\*[\s\S]*?\*\/))\1)*(?:strict\s+)?(?:di)?graph\b(?:\s*(?:[A-Za-z_\u0080-\uffff][\w\u0080-\uffff]*|-?(?:\.\d+|\d+(?:\.\d*)?)|"(?:[^"\\]|\\[\s\S])*"|<[^<>]*>))?\s*\{/i.test(src);
+  const kindOf = (src) => (isDrawio(src) ? 'drawio' : isPlantuml(src) ? 'plantuml' : isDot(src) ? 'dot' : 'mermaid');
+  // The ending of a file of each kind, for one that has no name yet.
+  const KIND_EXT = { mermaid: '.mmd', drawio: '.drawio', plantuml: '.puml', dot: '.dot' };
+
+  function debounce(fn, ms) {
+    let t = 0;
+    const wrapped = (...args) => { clearTimeout(t); t = setTimeout(() => fn(...args), ms); };
+    wrapped.flush = (...args) => { clearTimeout(t); fn(...args); };
+    return wrapped;
+  }
+
+  // "Mod+Shift+S" -> "Ctrl+Shift+S" (Windows/Linux) or "⌘⇧S" (macOS)
+  function fmtKeys(keys) {
+    if (keys.length === 1) return keys;
+    const names = { Mod: isMac ? '⌘' : 'Ctrl', Alt: isMac ? '⌥' : 'Alt', Shift: isMac ? '⇧' : 'Shift', Up: '↑', Down: '↓' };
+    return keys.split('+').map((k) => names[k] || k).join(isMac ? '' : '+');
+  }
+
+  /* ============================================================
+     CONTENT: TEMPLATES & OPTIONS
+     ============================================================ */
+  const DEFAULT_DOC = `flowchart LR
+    %% Edit me — the preview updates as you type
+    Client([Web / Mobile Client]) -->|HTTPS / TLS 1.3| Edge[Edge API Gateway]
+    Edge --> Auth{JWT & Rate Limiter}
+    Auth -->|Authorized| Core[Core Orchestrator]
+    Auth -.->|401 / 429| Reject([Blocked Response])
+
+    subgraph Services [Distributed Runtime]
+        direction TB
+        Core --> WorkerA[Stream Processor]
+        Core --> WorkerB[Graph Renderer]
+        WorkerA --> Queue[(Event Bus)]
+    end
+
+    WorkerB --> Cache[(Redis Cache)]
+    Queue --> Store[(Postgres Primary)]`;
+
+  const BLANK_DOC = `flowchart TD
+    A([Start]) --> B[Process step]
+    B --> C{Decision}
+    C -->|Yes| D([Done])
+    C -->|No| B`;
+
+  const BLANK_PLANTUML = `@startuml
+actor User
+participant "Web app" as Web
+database Store
+
+User -> Web : Request
+Web -> Store : Query
+Store --> Web : Rows
+Web --> User : Response
+@enduml`;
+
+  const BLANK_DOT = `digraph {
+  rankdir=LR;
+  node [shape=box, style=rounded];
+
+  start -> step -> check;
+  check -> done [label="yes"];
+  check -> step [label="no"];
+
+  start [shape=circle];
+  check [shape=diamond];
+}`;
+
+  const BLANK_DRAWIO = `<mxfile host="allograph">
+  <diagram id="page-1" name="Page-1">
+    <mxGraphModel dx="800" dy="600" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="850" pageHeight="1100" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="start" value="Start" style="rounded=1;whiteSpace=wrap;html=1;arcSize=50;" vertex="1" parent="1">
+          <mxGeometry x="40" y="50" width="120" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="step" value="Process step" style="rounded=0;whiteSpace=wrap;html=1;" vertex="1" parent="1">
+          <mxGeometry x="220" y="40" width="140" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="check" value="Decision" style="rhombus;whiteSpace=wrap;html=1;" vertex="1" parent="1">
+          <mxGeometry x="420" y="30" width="100" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="done" value="Done" style="rounded=1;whiteSpace=wrap;html=1;arcSize=50;" vertex="1" parent="1">
+          <mxGeometry x="580" y="50" width="120" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="e1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;" edge="1" parent="1" source="start" target="step">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e2" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;" edge="1" parent="1" source="step" target="check">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e3" value="Yes" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;labelBackgroundColor=default;" edge="1" parent="1" source="check" target="done">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e4" value="No" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;labelBackgroundColor=default;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;" edge="1" parent="1" source="check" target="step">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="470" y="150" />
+              <mxPoint x="290" y="150" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>`;
+
+  const TEMPLATES = [
+    {
+      id: 'flowchart', tag: 'Flowchart', title: 'Distributed API Gateway',
+      desc: 'Request lifecycle with edge auth, core workers, event bus, and cache.',
+      code: `flowchart LR
+    Client([Web / Mobile Client]) -->|HTTPS / TLS 1.3| Edge[Edge API Gateway]
+    Edge --> Auth{JWT & Rate Limiter}
+    Auth -->|Authorized| Core[Core Orchestrator]
+    Auth -.->|401 / 429| Reject([Blocked Response])
+
+    subgraph Services [Distributed Runtime]
+        direction TB
+        Core --> WorkerA[Stream Processor]
+        Core --> WorkerB[Graph Renderer]
+        WorkerA --> Queue[(Event Bus)]
+    end
+
+    WorkerB --> Cache[(Redis Cache)]
+    Queue --> Store[(Postgres Primary)]`
+    },
+    {
+      id: 'sequence', tag: 'Sequence', title: 'OAuth 2.1 + PKCE Handshake',
+      desc: 'Client authentication flow with token exchange and refresh rotation.',
+      code: `sequenceDiagram
+    autonumber
+    actor User
+    participant App as SPA Client
+    participant Auth as Auth Server
+    participant API as Resource API
+
+    User->>App: Click Sign In
+    App->>App: Generate code_verifier & challenge
+    App->>Auth: GET /authorize (code_challenge)
+    Auth-->>User: Prompt Login & Consent
+    User->>Auth: Authenticate + Approve
+    Auth-->>App: Redirect with authorization_code
+    App->>Auth: POST /token (code + code_verifier)
+    Auth-->>App: access_token + refresh_token
+    App->>API: GET /v1/profile (Bearer JWT)
+    API-->>App: 200 OK { user }`
+    },
+    {
+      id: 'er', tag: 'ER', title: 'Multi-Tenant SaaS Schema',
+      desc: 'Organizations, projects, memberships, diagrams, and version snapshots.',
+      code: `erDiagram
+    ORGANIZATION ||--o{ MEMBER : employs
+    ORGANIZATION ||--o{ PROJECT : owns
+    USER ||--o{ MEMBER : belongs_to
+    PROJECT ||--o{ DIAGRAM : contains
+    DIAGRAM ||--o{ VERSION : snapshots
+
+    ORGANIZATION {
+        uuid id PK
+        string slug UK
+        string plan
+        timestamp created_at
+    }
+    USER {
+        uuid id PK
+        string email UK
+        string full_name
+    }
+    PROJECT {
+        uuid id PK
+        uuid org_id FK
+        string name
+    }
+    DIAGRAM {
+        uuid id PK
+        uuid project_id FK
+        string title
+        text source_mmd
+    }`
+    },
+    {
+      id: 'class', tag: 'Class', title: 'Event-Driven Domain Model',
+      desc: 'Abstract entities, aggregates, command handlers, and domain events.',
+      code: `classDiagram
+    class AggregateRoot {
+        <<abstract>>
+        +UUID id
+        -List~DomainEvent~ events
+        +pullEvents() DomainEvent[]
+        #record(DomainEvent event)
+    }
+    class DiagramDocument {
+        +String fileName
+        +String source
+        +Boolean isDirty
+        +updateSource(String text)
+        +markSaved()
+    }
+    class RenderPipeline {
+        +String theme
+        +String look
+        +String layout
+        +render(String mmd) Promise~SVG~
+    }
+    class DomainEvent {
+        <<interface>>
+        +Date occurredAt
+        +String type
+    }
+
+    AggregateRoot <|-- DiagramDocument
+    DiagramDocument o-- DomainEvent
+    RenderPipeline ..> DiagramDocument : renders`
+    },
+    {
+      id: 'state', tag: 'State', title: 'Order Fulfillment Lifecycle',
+      desc: 'Finite state machine with nested processing and failure recovery.',
+      code: `stateDiagram-v2
+    [*] --> Draft
+    Draft --> PendingPayment : Checkout
+    PendingPayment --> Paid : PaymentConfirmed
+    PendingPayment --> Cancelled : Timeout
+
+    state Fulfillment {
+        [*] --> Picking
+        Picking --> Packed : ItemsVerified
+        Packed --> Dispatched : CarrierPickup
+    }
+
+    Paid --> Fulfillment : StartFulfillment
+    Fulfillment --> Delivered : SignatureCaptured
+    Delivered --> [*]
+    Cancelled --> [*]`
+    },
+    {
+      id: 'architecture', tag: 'Architecture', title: 'Cloud Edge Topology',
+      desc: 'Built-in vector icons with groups, services, and storage.',
+      code: `architecture-beta
+    group edge(cloud)[Edge Network]
+    group vpc(server)[Private VPC]
+
+    service user(internet)[Clients]
+    service cdn(cloud)[CDN & WAF] in edge
+    service api(server)[API Cluster] in vpc
+    service db(database)[Primary DB] in vpc
+    service blob(disk)[Object Storage] in vpc
+
+    user:R --> L:cdn
+    cdn:R --> L:api
+    api:B --> T:db
+    api:R --> L:blob`
+    },
+    {
+      id: 'kanban', tag: 'Kanban', title: 'Sprint Delivery Board',
+      desc: 'Track backlog, active engineering work, review, and shipped tasks.',
+      code: `kanban
+    Backlog
+        b1[Keyboard shortcut cheatsheet]
+        b2[Multi-tab workspace state]
+    In Progress
+        p1[Pan & zoom viewport]
+        p2[High-DPI PNG export pipeline]
+    Review
+        r1[Command palette fuzzy search]
+    Done
+        d1[Local offline Mermaid bundle]
+        d2[File System Access API save/open]`
+    },
+    {
+      id: 'mindmap', tag: 'Mindmap', title: 'System Design Pillars',
+      desc: 'Hierarchical map covering reliability, performance, and security.',
+      code: `mindmap
+    root((System Architecture))
+        Reliability
+            Circuit Breakers
+            Multi-AZ Failover
+            Idempotent Retries
+        Performance
+            Edge Caching
+            Read Replicas
+            Connection Pooling
+        Observability
+            Distributed Tracing
+            Structured Logs
+            SLO Alerting
+        Security
+            Zero Trust mTLS
+            Short-lived JWTs`
+    },
+    {
+      id: 'gantt', tag: 'Gantt', title: 'Product Launch Roadmap',
+      desc: 'Phased engineering, QA hardening, and rollout timeline.',
+      code: `gantt
+    title Q4 Release Schedule
+    dateFormat  YYYY-MM-DD
+    section Core Platform
+        Schema Migration       :done,    des1, 2026-10-01, 7d
+        API Gateway v2         :active,  des2, 2026-10-06, 10d
+        Streaming Engine       :         des3, after des2, 8d
+    section Polish & Launch
+        Security Audit         :crit,    sec1, after des2, 6d
+        Beta Rollout           :         rel1, after des3, 5d
+        General Availability   :milestone, m1, after rel1, 0d`
+    },
+    {
+      id: 'gitgraph', tag: 'Git graph', title: 'Release Branching Flow',
+      desc: 'Feature branches, release candidate cut, hotfix, and main tags.',
+      code: `gitGraph
+    commit id: "init"
+    branch develop
+    checkout develop
+    commit id: "core-engine"
+    branch feat/canvas-hud
+    checkout feat/canvas-hud
+    commit id: "pan-zoom"
+    commit id: "png-export"
+    checkout develop
+    merge feat/canvas-hud
+    checkout main
+    merge develop tag: "v2.0.0"
+    branch hotfix/safari-svg
+    commit id: "fix-foreignobj"
+    checkout main
+    merge hotfix/safari-svg tag: "v2.0.1"`
+    },
+    {
+      id: 'xychart', tag: 'XY chart', title: 'Throughput vs Latency',
+      desc: 'Combined bar and line chart comparing weekly request metrics.',
+      code: `xychart-beta
+    title "API Throughput & P95 Latency"
+    x-axis [Mon, Tue, Wed, Thu, Fri, Sat, Sun]
+    y-axis "Requests (k)" 0 --> 120
+    bar [48, 62, 75, 91, 108, 64, 58]
+    line [34, 38, 42, 46, 52, 31, 29]`
+    },
+    {
+      id: 'quadrant', tag: 'Quadrant', title: 'Feature Impact Matrix',
+      desc: 'Evaluate features across effort versus user value.',
+      code: `quadrantChart
+    title Feature Prioritization Matrix
+    x-axis Low Effort --> High Effort
+    y-axis Low Impact --> High Impact
+    quadrant-1 Strategic Bets
+    quadrant-2 Quick Wins
+    quadrant-3 Low Priority
+    quadrant-4 Time Sinks
+    Command Palette: [0.28, 0.86]
+    Pan & Zoom: [0.34, 0.92]
+    PNG 3x Export: [0.42, 0.78]
+    ELK Layout Switch: [0.18, 0.74]
+    Real-time Collab: [0.85, 0.82]
+    Custom Themes: [0.68, 0.55]`
+    },
+    {
+      id: 'drawio-flow', tag: 'draw.io', kind: 'drawio', title: 'Checkout Flow',
+      desc: 'A draw.io flowchart with decisions and a second page for the legend.',
+      code: `<mxfile host="allograph">
+  <diagram id="checkout" name="Checkout">
+    <mxGraphModel dx="1200" dy="700" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1169" pageHeight="827" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="cart" value="Cart ready" style="ellipse;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="1">
+          <mxGeometry x="40" y="60" width="110" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="validate" value="Validate cart" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="210" y="60" width="140" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="stock" value="In stock?" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="1">
+          <mxGeometry x="410" y="40" width="120" height="100" as="geometry" />
+        </mxCell>
+        <mxCell id="charge" value="Charge card" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="590" y="60" width="140" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="paid" value="Paid?" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="1">
+          <mxGeometry x="790" y="40" width="120" height="100" as="geometry" />
+        </mxCell>
+        <mxCell id="ship" value="Ship order" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="1">
+          <mxGeometry x="970" y="60" width="140" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="backorder" value="Offer back-order" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;" vertex="1" parent="1">
+          <mxGeometry x="400" y="220" width="140" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="retry" value="Ask for another card" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;" vertex="1" parent="1">
+          <mxGeometry x="780" y="220" width="140" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="confirmed" value="Order confirmed" style="rounded=1;whiteSpace=wrap;html=1;arcSize=50;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="1">
+          <mxGeometry x="970" y="220" width="140" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="f1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;" edge="1" parent="1" source="cart" target="validate">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="f2" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;" edge="1" parent="1" source="validate" target="stock">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="f3" value="Yes" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;labelBackgroundColor=default;" edge="1" parent="1" source="stock" target="charge">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="f4" value="No" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;labelBackgroundColor=default;" edge="1" parent="1" source="stock" target="backorder">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="f5" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;" edge="1" parent="1" source="charge" target="paid">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="f6" value="Yes" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;labelBackgroundColor=default;" edge="1" parent="1" source="paid" target="ship">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="f7" value="No" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;labelBackgroundColor=default;" edge="1" parent="1" source="paid" target="retry">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="f8" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;dashed=1;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;" edge="1" parent="1" source="retry" target="charge">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="f9" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;" edge="1" parent="1" source="ship" target="confirmed">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="legend" name="Legend">
+    <mxGraphModel dx="800" dy="600" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1169" pageHeight="827" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="k1" value="Step" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="40" y="40" width="120" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="k2" value="Question" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="1">
+          <mxGeometry x="40" y="100" width="120" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="k3" value="Good outcome" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="1">
+          <mxGeometry x="40" y="160" width="120" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="k4" value="Needs the customer" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;" vertex="1" parent="1">
+          <mxGeometry x="40" y="220" width="120" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="k5" value="This file has two pages. Their tabs are below the drawing." style="shape=note;whiteSpace=wrap;html=1;backgroundOutline=1;size=14;align=left;spacingLeft=10;spacingRight=10;" vertex="1" parent="1">
+          <mxGeometry x="200" y="40" width="200" height="100" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>`
+    },
+    {
+      id: 'drawio-aws', tag: 'draw.io', kind: 'drawio', title: 'Three-Tier App on AWS',
+      desc: 'draw.io stencil icons: CDN, load balancer, web servers and a database in a VPC.',
+      code: `<mxfile host="allograph">
+  <diagram id="aws" name="Three tiers">
+    <mxGraphModel dx="1200" dy="700" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1169" pageHeight="827" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="users" value="Customers" style="sketch=0;outlineConnect=0;fontColor=#232F3E;gradientColor=none;fillColor=#232F3D;strokeColor=none;dashed=0;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;fontSize=12;fontStyle=0;aspect=fixed;shape=mxgraph.aws4.users;" vertex="1" parent="1">
+          <mxGeometry x="40" y="161" width="78" height="78" as="geometry" />
+        </mxCell>
+        <mxCell id="cdn" value="CloudFront" style="sketch=0;points=[[0,0,0],[0.25,0,0],[0.5,0,0],[0.75,0,0],[1,0,0],[0,1,0],[0.25,1,0],[0.5,1,0],[0.75,1,0],[1,1,0],[0,0.25,0],[0,0.5,0],[0,0.75,0],[1,0.25,0],[1,0.5,0],[1,0.75,0]];outlineConnect=0;fontColor=#232F3E;strokeColor=#ffffff;dashed=0;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;fontSize=12;fontStyle=0;aspect=fixed;shape=mxgraph.aws4.resourceIcon;fillColor=#8C4FFF;resIcon=mxgraph.aws4.cloudfront;" vertex="1" parent="1">
+          <mxGeometry x="200" y="161" width="78" height="78" as="geometry" />
+        </mxCell>
+        <mxCell id="assets" value="Static assets" style="sketch=0;points=[[0,0,0],[0.25,0,0],[0.5,0,0],[0.75,0,0],[1,0,0],[0,1,0],[0.25,1,0],[0.5,1,0],[0.75,1,0],[1,1,0],[0,0.25,0],[0,0.5,0],[0,0.75,0],[1,0.25,0],[1,0.5,0],[1,0.75,0]];outlineConnect=0;fontColor=#232F3E;strokeColor=#ffffff;dashed=0;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;fontSize=12;fontStyle=0;aspect=fixed;shape=mxgraph.aws4.resourceIcon;fillColor=#7AA116;resIcon=mxgraph.aws4.s3;" vertex="1" parent="1">
+          <mxGeometry x="200" y="341" width="78" height="78" as="geometry" />
+        </mxCell>
+        <mxCell id="vpc" value="VPC" style="points=[[0,0,0],[0.25,0,0],[0.5,0,0],[0.75,0,0],[1,0,0],[0,1,0],[0.25,1,0],[0.5,1,0],[0.75,1,0],[1,1,0],[0,0.25,0],[0,0.5,0],[0,0.75,0],[1,0.25,0],[1,0.5,0],[1,0.75,0]];outlineConnect=0;gradientColor=none;html=1;whiteSpace=wrap;fontSize=12;fontStyle=0;container=1;pointerEvents=0;collapsible=0;recursiveResize=0;shape=mxgraph.aws4.group;grIcon=mxgraph.aws4.group_vpc2;strokeColor=#8C4FFF;fillColor=none;verticalAlign=top;align=left;spacingLeft=30;fontColor=#AAB7B8;dashed=0;" vertex="1" parent="1">
+          <mxGeometry x="360" y="40" width="540" height="320" as="geometry" />
+        </mxCell>
+        <mxCell id="alb" value="Load balancer" style="sketch=0;points=[[0,0,0],[0.25,0,0],[0.5,0,0],[0.75,0,0],[1,0,0],[0,1,0],[0.25,1,0],[0.5,1,0],[0.75,1,0],[1,1,0],[0,0.25,0],[0,0.5,0],[0,0.75,0],[1,0.25,0],[1,0.5,0],[1,0.75,0]];outlineConnect=0;fontColor=#232F3E;strokeColor=#ffffff;dashed=0;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;fontSize=12;fontStyle=0;aspect=fixed;shape=mxgraph.aws4.resourceIcon;fillColor=#8C4FFF;resIcon=mxgraph.aws4.elastic_load_balancing;" vertex="1" parent="vpc">
+          <mxGeometry x="50" y="121" width="78" height="78" as="geometry" />
+        </mxCell>
+        <mxCell id="web1" value="Web server A" style="sketch=0;points=[[0,0,0],[0.25,0,0],[0.5,0,0],[0.75,0,0],[1,0,0],[0,1,0],[0.25,1,0],[0.5,1,0],[0.75,1,0],[1,1,0],[0,0.25,0],[0,0.5,0],[0,0.75,0],[1,0.25,0],[1,0.5,0],[1,0.75,0]];outlineConnect=0;fontColor=#232F3E;strokeColor=#ffffff;dashed=0;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;fontSize=12;fontStyle=0;aspect=fixed;shape=mxgraph.aws4.resourceIcon;fillColor=#ED7100;resIcon=mxgraph.aws4.ec2;" vertex="1" parent="vpc">
+          <mxGeometry x="230" y="41" width="78" height="78" as="geometry" />
+        </mxCell>
+        <mxCell id="web2" value="Web server B" style="sketch=0;points=[[0,0,0],[0.25,0,0],[0.5,0,0],[0.75,0,0],[1,0,0],[0,1,0],[0.25,1,0],[0.5,1,0],[0.75,1,0],[1,1,0],[0,0.25,0],[0,0.5,0],[0,0.75,0],[1,0.25,0],[1,0.5,0],[1,0.75,0]];outlineConnect=0;fontColor=#232F3E;strokeColor=#ffffff;dashed=0;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;fontSize=12;fontStyle=0;aspect=fixed;shape=mxgraph.aws4.resourceIcon;fillColor=#ED7100;resIcon=mxgraph.aws4.ec2;" vertex="1" parent="vpc">
+          <mxGeometry x="230" y="201" width="78" height="78" as="geometry" />
+        </mxCell>
+        <mxCell id="db" value="Database" style="sketch=0;points=[[0,0,0],[0.25,0,0],[0.5,0,0],[0.75,0,0],[1,0,0],[0,1,0],[0.25,1,0],[0.5,1,0],[0.75,1,0],[1,1,0],[0,0.25,0],[0,0.5,0],[0,0.75,0],[1,0.25,0],[1,0.5,0],[1,0.75,0]];outlineConnect=0;fontColor=#232F3E;strokeColor=#ffffff;dashed=0;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;fontSize=12;fontStyle=0;aspect=fixed;shape=mxgraph.aws4.resourceIcon;fillColor=#C925D1;resIcon=mxgraph.aws4.rds;" vertex="1" parent="vpc">
+          <mxGeometry x="410" y="121" width="78" height="78" as="geometry" />
+        </mxCell>
+        <mxCell id="a1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#545B64;" edge="1" parent="1" source="users" target="cdn">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="a2" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#545B64;" edge="1" parent="1" source="cdn" target="alb">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="a3" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#545B64;dashed=1;" edge="1" parent="1" source="cdn" target="assets">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="a4" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#545B64;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="alb" target="web1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="a5" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#545B64;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="alb" target="web2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="a6" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#545B64;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.25;entryDx=0;entryDy=0;" edge="1" parent="1" source="web1" target="db">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="a7" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#545B64;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.75;entryDx=0;entryDy=0;" edge="1" parent="1" source="web2" target="db">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>`
+    },
+    {
+      id: 'plantuml-sequence', tag: 'PlantUML', kind: 'plantuml', title: 'Checkout Sequence',
+      desc: 'PlantUML sequence: an order placed, paid for and confirmed, with a failure branch.',
+      code: `@startuml
+title Placing an order
+
+actor Customer
+participant "Web shop" as Shop
+participant "Payment service" as Pay
+database Orders
+
+Customer -> Shop : Check out the cart
+activate Shop
+Shop -> Orders : Save the order as a draft
+Shop -> Pay : Charge the card
+activate Pay
+
+alt the card is accepted
+  Pay --> Shop : Receipt
+  Shop -> Orders : Mark the order as paid
+  Shop --> Customer : Confirmation
+else the card is declined
+  Pay --> Shop : Reason
+  deactivate Pay
+  Shop --> Customer : Ask for another card
+end
+deactivate Shop
+@enduml`
+    },
+    {
+      id: 'plantuml-class', tag: 'PlantUML', kind: 'plantuml', title: 'Ordering Model',
+      desc: 'PlantUML classes: customers, orders, their lines and the ways to pay.',
+      code: `@startuml
+title Ordering
+
+class Customer {
+  +id: UUID
+  +name: String
+  +placeOrder(cart: Cart): Order
+}
+
+class Order {
+  +id: UUID
+  +status: Status
+  +total(): Money
+}
+
+class OrderLine {
+  +quantity: int
+  +price: Money
+}
+
+class Product {
+  +sku: String
+  +name: String
+}
+
+enum Status {
+  DRAFT
+  PAID
+  SHIPPED
+}
+
+interface Payment {
+  +charge(amount: Money): Receipt
+}
+
+class CardPayment
+class Invoice
+
+Customer "1" --> "*" Order : places
+Order "1" *-- "1..*" OrderLine
+OrderLine "*" --> "1" Product
+Order --> Status
+Order ..> Payment : uses
+Payment <|.. CardPayment
+Payment <|.. Invoice
+@enduml`
+    },
+    {
+      id: 'graphviz-pipeline', tag: 'Graphviz', kind: 'dot', title: 'Delivery Pipeline',
+      desc: 'Graphviz DOT: checks that run side by side, then a release with an approval, as clusters.',
+      code: `digraph Pipeline {
+  rankdir=LR;
+  node [shape=box, style=rounded];
+
+  commit [shape=circle];
+  approve [shape=diamond];
+
+  subgraph cluster_checks {
+    label="Checks";
+    lint; test; scan;
+  }
+
+  subgraph cluster_release {
+    label="Release";
+    staging -> approve;
+    approve -> production [label="yes"];
+  }
+
+  commit -> { lint test scan } -> package -> staging;
+  approve -> commit [style=dashed, label="no", constraint=false];
+}`
+    },
+    {
+      id: 'graphviz-modules', tag: 'Graphviz', kind: 'dot', title: 'Module Dependencies',
+      desc: 'Graphviz DOT: which module uses which, in layers, with ranks kept level.',
+      code: `digraph Modules {
+  nodesep=0.6;
+  ranksep=0.7;
+  node [shape=component];
+  edge [arrowhead=vee];
+
+  { rank=same; web; cli; }
+  { rank=same; orders; billing; catalog; }
+  { rank=same; database; queue; }
+
+  web -> { orders catalog };
+  cli -> { orders billing };
+  orders -> database;
+  orders -> queue [style=dashed, label="events"];
+  billing -> database;
+  billing -> queue [style=dashed];
+  catalog -> database;
+
+  database [shape=cylinder];
+  queue [shape=cds];
+}`
+    }
+  ];
+
+  // The picker offers the light ones in light mode and the dark ones in dark mode.
+  const THEMES = [
+    { id: 'default', label: 'Default' },
+    { id: 'dark', label: 'Dark', dark: true },
+    // Mermaid 13 redesigned `default` and `dark`, and kept the old designs under these names.
+    { id: 'classic', label: 'Classic' },
+    { id: 'classic-dark', label: 'Classic Dark', dark: true },
+    { id: 'neo', label: 'Neo' },
+    { id: 'neo-dark', label: 'Neo Dark', dark: true },
+    { id: 'redux', label: 'Redux' },
+    { id: 'redux-dark', label: 'Redux Dark', dark: true },
+    { id: 'redux-color', label: 'Redux Color' },
+    { id: 'redux-dark-color', label: 'Redux Dark Color', dark: true },
+    { id: 'forest', label: 'Forest' },
+    { id: 'neutral', label: 'Neutral' },
+    { id: 'base', label: 'Base' }
+  ];
+  const THEME_BY_ID = new Map(THEMES.map((t) => [t.id, t]));
+  // The same design in the other mode: choosing one of a pair sets its partner for that mode.
+  const THEME_PAIRS = {
+    'default': 'dark', 'dark': 'default',
+    'classic': 'classic-dark', 'classic-dark': 'classic',
+    'neo': 'neo-dark', 'neo-dark': 'neo',
+    'redux': 'redux-dark', 'redux-dark': 'redux',
+    'redux-color': 'redux-dark-color', 'redux-dark-color': 'redux-color'
+  };
+  // Mermaid's built-in layouts. Layered is the one it uses unasked (it also answers to "dagre").
+  const MERMAID_LAYOUTS = [
+    { value: 'layered', label: 'Layered', tip: 'Mermaid’s default layout' },
+    { value: 'compass', label: 'Compass' },
+    { value: 'swimlane', label: 'Swimlane' }
+  ];
+  // Mermaid: a script that defines window.mermaid. build-allograph.bat downloads it to
+  // app/third-party/ (pinned in third-party.json there) and embeds it in the built page under
+  // this path. The editor drew with Mermaid 12 as well until Mermaid 13 was released: that
+  // version had looks (classic, neo, hand-drawn) and the dagre and ELK layouts, which 13 dropped.
+  const MERMAID_FILE = '../third-party/mermaid/13.0.0/dist/mermaid.min.js';
+  const MERMAID_VERSION = /mermaid\/([^/]+)\//.exec(MERMAID_FILE)[1];
+  // The major version, kept with a draft: it says whose names for themes the draft uses.
+  const MERMAID_MAJOR = MERMAID_VERSION.split('.')[0];
+  // draw.io's own viewer, which draws draw.io files, and its stencils (the shape libraries such
+  // as AWS and Cisco), which plug into it: they run in this order, the first time a draw.io file
+  // is shown. build-allograph.bat downloads and embeds them like the Mermaid builds.
+  const DRAWIO_FILES = [
+    '../third-party/drawio/32.8.8/viewer-static.min.js',
+    '../third-party/drawio/32.8.8/stencils.min.js'
+  ];
+  // draw.io's own Mermaid converter, the one behind its Insert > Mermaid dialog, and before it
+  // draw.io's ELK layout, which the converter uses when a diagram is to be laid out with ELK.
+  // They plug into the viewer as well, and run in this order the first time a Mermaid diagram is
+  // converted to draw.io.
+  const DRAWIO_MERMAID_FILES = [
+    '../third-party/drawio/32.8.8/drawio-elk.min.js',
+    '../third-party/drawio/32.8.8/drawio-mermaid.min.js'
+  ];
+  // PlantUML's own engine, in JavaScript: a module, which runs the first time a PlantUML diagram
+  // is drawn. It lays diagrams out by itself (the package's Graphviz is not in allograph).
+  const PLANTUML_ENGINE = '../third-party/plantuml/1.2026.10/plantuml.js';
+  const PLANTUML_VERSION = /plantuml\/([^/]+)\//.exec(PLANTUML_ENGINE)[1];
+  // What the engine would fetch from beside its page when a diagram names a theme or an icon:
+  // scripts by these names, which the page holds instead.
+  const PLANTUML_EXTRAS = {
+    'themes.js': '../third-party/plantuml/1.2026.10/themes.js',
+    'openiconic.js': '../third-party/plantuml/1.2026.10/openiconic.js'
+  };
+  // Graphviz, as Viz.js: one script with Graphviz inside. It draws graphs written in DOT, and
+  // PlantUML asks it to lay out its class, component and state diagrams.
+  const GRAPHVIZ_FILE = '../third-party/viz/3.32.0/viz-global.js';
+  // Graphviz's ways of laying a graph out. A graph that names its own (layout=…) keeps it.
+  const GRAPHVIZ_ENGINES = [
+    { value: 'dot', label: 'Dot', note: 'layers' },
+    { value: 'neato', label: 'Neato', note: 'springs' },
+    { value: 'fdp', label: 'Fdp', note: 'forces' },
+    { value: 'sfdp', label: 'Sfdp', note: 'forces, large graphs' },
+    { value: 'circo', label: 'Circo', note: 'circles' },
+    { value: 'twopi', label: 'Twopi', note: 'rings' },
+    { value: 'osage', label: 'Osage', note: 'packed clusters' },
+    { value: 'patchwork', label: 'Patchwork', note: 'tree map' }
+  ];
+  const GRIDS = [
+    { value: 'dots', label: 'Dots' },
+    { value: 'grid', label: 'Lines' },
+    { value: 'solid', label: 'None' }
+  ];
+  // What an exported picture has behind the drawing.
+  const EXPORT_BACKGROUNDS = [
+    { value: 'solid', label: 'Canvas' },
+    { value: 'transparent', label: 'Transparent' }
+  ];
+  // The size of the editor's text.
+  const FONT_DEFAULT = 13.5;
+  const FONT_MIN = 10;
+  const FONT_MAX = 24;
+  const LAYOUTS = [
+    { value: 'split', label: 'Side by side', icon: 'split', keys: 'Alt+1' },
+    { value: 'stack', label: 'Stacked', icon: 'rows', keys: 'Alt+4' },
+    { value: 'code', label: 'Source only', icon: 'code', keys: 'Alt+2' },
+    { value: 'preview', label: 'Canvas only', icon: 'image', keys: 'Alt+3' }
+  ];
+  const DIAGRAM_LABELS = {
+    'flowchart': 'Flowchart', 'flowchart-v2': 'Flowchart', 'flowchart-elk': 'Flowchart', 'graph': 'Flowchart',
+    'sequence': 'Sequence', 'class': 'Class', 'classDiagram': 'Class', 'state': 'State', 'stateDiagram': 'State',
+    'er': 'ER', 'gantt': 'Gantt', 'pie': 'Pie', 'mindmap': 'Mindmap', 'gitGraph': 'Git graph',
+    'journey': 'User journey', 'quadrantChart': 'Quadrant', 'requirement': 'Requirement', 'c4': 'C4',
+    'timeline': 'Timeline', 'sankey': 'Sankey', 'xychart': 'XY chart', 'block': 'Block', 'packet': 'Packet',
+    'kanban': 'Kanban', 'architecture': 'Architecture', 'radar': 'Radar', 'treemap': 'Treemap', 'venn': 'Venn',
+    'swimlane': 'Swimlane', 'ishikawa': 'Ishikawa', 'usecase': 'Use case', 'info': 'Info'
+  };
+  const diagramLabel = (type) => DIAGRAM_LABELS[type]
+    || String(type || 'Diagram').replace(/[-_]/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^\w/, (c) => c.toUpperCase());
+
+  /* ============================================================
+     STATE & PERSISTENCE
+     ============================================================ */
+  // allograph keeps its own draft and settings: MermaiDaC, on the same site or disk, can't read a draw.io file.
+  // A draft from when the editor was called MermaiDraw is moved here by the page, before this script runs.
+  const STORAGE_KEY = 'allograph_state_v1';
+  const DEFAULT_SPLIT = 42;
+  const state = {
+    fileName: 'diagram.mmd',
+    fileHandle: null,
+    savedText: DEFAULT_DOC,     // what the file on disk (or the pristine template) contains
+    savedToDisk: false,
+    // Light or dark, set by the switch in the title bar: the interface, the canvas and the diagram follow it.
+    uiTheme: document.documentElement.getAttribute('data-ui-theme') === 'light' ? 'light' : 'dark',
+    themes: { light: 'redux-color', dark: 'redux-dark-color' },   // the Mermaid theme chosen for each
+    get theme() { return this.themes[this.uiTheme]; },
+    engine: 'layered',          // how Mermaid lays a diagram out
+    graphvizEngine: 'dot',      // how Graphviz lays out a graph that doesn't say
+    grid: 'dots',
+    layout: 'split',
+    split: DEFAULT_SPLIT,
+    splitStack: DEFAULT_SPLIT,   // the same, for the stacked layout: the height of the source
+    fontSize: FONT_DEFAULT,
+    wrap: false,
+    pngScale: 2,
+    exportBg: 'solid',
+    drawioPage: 0               // the page shown of a draw.io file
+  };
+
+  const appEl = $('app');
+  const code = $('code');
+  const docIsDrawio = () => isDrawio(code.value);
+  const docIsMermaid = () => kindOf(code.value) === 'mermaid';
+  const oneOf = (list, value, fallback) => (list.some((o) => o.value === value) ? value : fallback);
+
+  const themeMode = (theme) => (theme.dark ? 'dark' : 'light');
+  // The themes on offer: those that suit the light or dark in use.
+  const themeOffered = (theme) => themeMode(theme) === state.uiTheme;
+
+  function loadState() {
+    let s = null;
+    try { s = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null'); } catch (_) { /* storage unavailable */ }
+    if (!s || typeof s !== 'object') { code.value = DEFAULT_DOC; return; }
+    code.value = typeof s.code === 'string' ? s.code : DEFAULT_DOC;
+    state.savedText = typeof s.lastSavedContent === 'string' ? s.lastSavedContent : code.value;
+    if (typeof s.fileName === 'string' && s.fileName.trim()) state.fileName = s.fileName;
+    if (s.uiTheme === 'light' || s.uiTheme === 'dark') state.uiTheme = s.uiTheme;
+    // A draft kept while the editor still drew with Mermaid 12 says so, or names no version.
+    // Its `default` and `dark` are the designs that Mermaid 13 calls `classic` and
+    // `classic-dark`, so the choice follows them there. Its layout was one of that version's:
+    // it is kept where 13 has it too. Such a draft kept a layout for 13 apart, and a later one
+    // keeps only that.
+    const from12 = s.mermaidVersion !== MERMAID_MAJOR;
+    const renamed = { 'default': 'classic', 'dark': 'classic-dark' };
+    for (const mode of ['light', 'dark']) {
+      const saved = s.mermaidThemes && s.mermaidThemes[mode];
+      const theme = THEME_BY_ID.get((from12 && renamed[saved]) || saved);
+      if (theme && themeMode(theme) === mode) state.themes[mode] = theme.id;
+    }
+    const savedLayout = s.mermaidLayout !== undefined ? s.mermaidLayout : from12 ? s.layoutEngine : s.layoutEngineV13;
+    state.engine = oneOf(MERMAID_LAYOUTS, savedLayout, state.engine);
+    state.graphvizEngine = oneOf(GRAPHVIZ_ENGINES, s.graphvizEngine, state.graphvizEngine);
+    state.grid = oneOf(GRIDS, s.pattern, state.grid);
+    state.layout = oneOf(LAYOUTS, s.layoutMode, state.layout);
+    if (Number.isFinite(s.splitPercent)) state.split = clamp(s.splitPercent, 15, 85);
+    if (Number.isFinite(s.splitStackPercent)) state.splitStack = clamp(s.splitStackPercent, 15, 85);
+    if (Number.isFinite(s.fontSize)) state.fontSize = clamp(s.fontSize, 10, 24);
+    if (typeof s.wordWrap === 'boolean') state.wrap = s.wordWrap;
+    if ([1, 2, 3, 4].includes(s.pngScale)) state.pngScale = s.pngScale;
+    if (s.exportBg === 'solid' || s.exportBg === 'transparent') state.exportBg = s.exportBg;
+    if (Number.isInteger(s.drawioPage) && s.drawioPage >= 0) state.drawioPage = s.drawioPage;
+  }
+
+  // False when the browser would not keep the draft: its storage is full, or switched off.
+  let draftKept = true;
+
+  function saveState() {
+    let kept = true;
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({
+        code: code.value,
+        // Left out while it equals the text, which halves what a large file needs.
+        lastSavedContent: state.savedText === code.value ? undefined : state.savedText,
+        fileName: state.fileName,
+        uiTheme: state.uiTheme,
+        mermaidThemes: state.themes,
+        mermaidLayout: state.engine,
+        mermaidVersion: MERMAID_MAJOR,
+        graphvizEngine: state.graphvizEngine,
+        pattern: state.grid,
+        layoutMode: state.layout,
+        splitPercent: state.split,
+        splitStackPercent: state.splitStack,
+        fontSize: state.fontSize,
+        wordWrap: state.wrap,
+        pngScale: state.pngScale,
+        exportBg: state.exportBg,
+        drawioPage: state.drawioPage
+      }));
+    } catch (_) {
+      kept = false;   // quota exceeded or storage disabled
+    }
+    if (kept !== draftKept) { draftKept = kept; updateDocMeta(); }
+  }
+  const persist = debounce(saveState, 250);
+  window.addEventListener('pagehide', () => persist.flush());
+  document.addEventListener('visibilitychange', () => { if (document.hidden) persist.flush(); });
+
+  const isDirty = () => code.value !== state.savedText;
+
+  /* ============================================================
+     TOASTS
+     ============================================================ */
+  const toastsEl = $('toasts');
+
+  function dismissToast(el) {
+    if (el.classList.contains('out')) return;
+    el.classList.add('out');
+    setTimeout(() => el.remove(), 200);
+  }
+
+  function toast(message, type = 'success') {
+    for (const t of [...toastsEl.children]) if (t.dataset.msg === message) t.remove();
+    const el = document.createElement('div');
+    el.className = 'toast ' + type;
+    el.dataset.msg = message;
+    el.innerHTML = icon(type === 'error' ? 'alert' : type === 'info' ? 'info' : 'check') + '<span></span>';
+    el.lastChild.textContent = message;
+    toastsEl.appendChild(el);
+    while (toastsEl.children.length > 3) toastsEl.firstChild.remove();
+    setTimeout(() => dismissToast(el), type === 'error' ? 5200 : 2600);
+    el.addEventListener('click', () => dismissToast(el));
+  }
+
+  /* ============================================================
+     TOOLTIPS  (data-tip="Label" data-keys="Mod+S")
+     ============================================================ */
+  const tipEl = $('tooltip');
+  let tipTimer = 0;
+  let tipTarget = null;
+  let tipHiddenAt = 0;
+
+  function showTip(target) {
+    if (!target.isConnected || target.getAttribute('aria-expanded') === 'true') return;
+    tipEl.textContent = target.dataset.tip;
+    if (target.dataset.keys) {
+      const k = document.createElement('kbd');
+      k.textContent = fmtKeys(target.dataset.keys);
+      tipEl.appendChild(k);
+    }
+    const r = target.getBoundingClientRect();
+    const t = tipEl.getBoundingClientRect();
+    // Under what it describes, or over it where there is no room below.
+    let top = r.bottom + 8;
+    if (top + t.height > window.innerHeight - 6) top = r.top - t.height - 8;
+    const left = clamp(r.left + r.width / 2 - t.width / 2, 6, window.innerWidth - t.width - 6);
+    tipEl.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
+    tipEl.classList.add('show');
+  }
+
+  function hideTip() {
+    clearTimeout(tipTimer);
+    if (tipEl.classList.contains('show')) tipHiddenAt = performance.now();
+    tipEl.classList.remove('show');
+    tipTarget = null;
+  }
+
+  function queueTip(target, delay) {
+    hideTip();
+    tipTarget = target;
+    tipTimer = setTimeout(() => showTip(target), delay);
+  }
+
+  document.addEventListener('pointerover', (e) => {
+    const t = e.target instanceof Element ? e.target.closest('[data-tip]') : null;
+    if (t === tipTarget) return;
+    if (!t || e.pointerType === 'touch') { hideTip(); return; }
+    queueTip(t, performance.now() - tipHiddenAt < 400 ? 80 : 480);
+  });
+  document.addEventListener('focusin', (e) => {
+    const t = e.target instanceof Element ? e.target.closest('[data-tip]') : null;
+    if (t && t.matches(':focus-visible')) queueTip(t, 300);
+  });
+  document.addEventListener('focusout', hideTip);
+  document.addEventListener('pointerdown', hideTip, true);
+  document.addEventListener('keydown', hideTip, true);
+  document.addEventListener('wheel', hideTip, { capture: true, passive: true });
+  document.documentElement.addEventListener('mouseleave', hideTip);
+
+  /* ============================================================
+     POPOVERS
+     ============================================================ */
+  let pop = null; // { el, anchor }
+  let popHeld = false;   // true while a choice in the popover changes the source, which takes the keyboard
+
+  // It goes under the anchor, or over it when there is no room, with its start or its end aligned.
+  // Where there is room on neither side, it stays whole inside the window, over the anchor.
+  function placePopover(el, anchor, opts) {
+    const a = anchor.getBoundingClientRect();
+    const w = el.offsetWidth;
+    const h = el.offsetHeight;
+    const left = clamp(opts.align === 'end' ? a.right - w : a.left, 8, Math.max(8, window.innerWidth - w - 8));
+    let top = a.bottom + 6;
+    if (top + h > window.innerHeight - 8 && a.top - h - 6 >= 8) top = a.top - h - 6;
+    top = clamp(top, 8, Math.max(8, window.innerHeight - h - 8));
+    el.style.left = Math.round(left) + 'px';
+    el.style.top = Math.round(top) + 'px';
+  }
+
+  function closePopover(restoreFocus = false) {
+    if (!pop) return;
+    const { el, anchor } = pop;
+    pop = null;
+    el.hidden = true;
+    anchor.setAttribute('aria-expanded', 'false');
+    if (restoreFocus) anchor.focus({ preventScroll: true });
+  }
+
+  function openPopover(el, anchor, opts = {}) {
+    closePopover();
+    closeMenus(0, false);
+    hideTip();
+    if (opts.beforeOpen) opts.beforeOpen();
+    el.hidden = false;
+    anchor.setAttribute('aria-expanded', 'true');
+    pop = { el, anchor };
+    placePopover(el, anchor, opts);
+    if (opts.afterOpen) opts.afterOpen();
+    el.focus({ preventScroll: true });
+  }
+
+  function bindPopover(anchor, el, opts) {
+    anchor.addEventListener('click', () => {
+      if (pop && pop.el === el) closePopover();
+      else openPopover(el, anchor, opts);
+    });
+    el.addEventListener('keydown', (e) => {
+      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' && e.key !== 'Home' && e.key !== 'End') return;
+      const items = [...el.querySelectorAll('button:not(:disabled)')];
+      if (!items.length) return;
+      e.preventDefault();
+      const i = items.indexOf(document.activeElement);
+      let n = e.key === 'ArrowDown' ? i + 1 : e.key === 'ArrowUp' ? i - 1 : e.key === 'Home' ? 0 : items.length - 1;
+      if (i === -1 && e.key === 'ArrowUp') n = items.length - 1;
+      items[(n + items.length) % items.length].focus();
+    });
+    el.addEventListener('focusout', (e) => {
+      if (popHeld) return;
+      if (pop && pop.el === el && e.relatedTarget instanceof Node && !el.contains(e.relatedTarget) && !anchor.contains(e.relatedTarget)) {
+        closePopover();
+      }
+    });
+  }
+
+  document.addEventListener('pointerdown', (e) => {
+    if (pop && !pop.el.contains(e.target) && !pop.anchor.contains(e.target)) closePopover();
+  }, true);
+  window.addEventListener('resize', () => closePopover());
+
+  /* ============================================================
+     MENUS — those of the menu bar, and the one that opens on the canvas
+     ============================================================ */
+  // A menu is a list of rows, worked out as it opens, so it always says how things stand now:
+  //   { label, keys, note, checked, radio, disabled, run, keep, items, swatch }   a command or a menu
+  //   { sep: true }                                                              a line between groups
+  //   { head: 'Layout' }                                                         a heading over a group
+  // `checked` is true or false for a choice and left out for a plain command; `radio` says the
+  // choice is one of several. `items` makes the row a menu of its own: a function that gives its
+  // rows. `keep` leaves the menu open after the click, as for the layers of a draw.io page.
+  // The menus themselves are MENUS, further down, beside the commands that they list.
+  const menusEl = $('menus');
+  const menubarEl = $('menubar');
+  const menuAllBtn = $('menu-all');
+  const menuStack = [];        // the open menus, the outermost first: { el, spec, rows, item }
+  let menuTitle = null;        // the title on the bar whose menu is open
+  let menuTimer = 0;           // a menu about to open or close under a resting pointer
+  let focusBeforeMenus = null; // where the keyboard last was, outside the menus
+
+  document.addEventListener('focusin', (e) => {
+    if (e.target instanceof Element && !e.target.closest('.menus, .menubar, .menu-all')) focusBeforeMenus = e.target;
+  });
+
+  // Writes a menu's rows: without what doesn't apply now, and without a line at either end.
+  function fillMenu(menu) {
+    const rows = [];
+    for (const row of menu.spec()) {
+      if (!row || (row.sep && (!rows.length || rows[rows.length - 1].sep))) continue;
+      rows.push(row);
+    }
+    while (rows.length && rows[rows.length - 1].sep) rows.pop();
+    menu.rows = rows;
+    const ticks = rows.some((row) => row.checked !== undefined);
+    menu.el.innerHTML = rows.map((row, i) => {
+      if (row.sep) return '<div class="menu-sep" role="separator"></div>';
+      if (row.head) return `<div class="menu-h" role="presentation">${esc(row.head)}</div>`;
+      const role = row.checked === undefined ? 'menuitem' : row.radio ? 'menuitemradio' : 'menuitemcheckbox';
+      const note = row.keys ? fmtKeys(row.keys) : row.note;
+      return `<button type="button" class="menu-i" role="${role}" data-i="${i}" tabindex="-1"`
+        + (row.checked === undefined ? '' : ` aria-checked="${!!row.checked}"`)
+        + (row.items ? ' aria-haspopup="menu" aria-expanded="false"' : '')
+        + (row.disabled ? ' disabled' : '') + '>'
+        + (ticks ? `<span class="menu-tick">${row.checked ? icon('check') : ''}</span>` : '')
+        + (row.swatch ? '<span class="swatch"></span>' : '')
+        + `<span class="menu-t">${esc(row.label)}</span>`
+        + (note ? `<span class="menu-k">${esc(note)}</span>` : '')
+        + (row.items ? icon('chev-r', 'ic-sm') : '')
+        + '</button>';
+    }).join('');
+    for (const el of menu.el.querySelectorAll('.swatch')) paintSwatch(el, rows[el.parentNode.dataset.i].swatch);
+  }
+
+  // `at`: under a title of the bar (`under`), beside the row it belongs to (`item`), or at a
+  // point (`x`, `y`). Always inside the window.
+  function placeMenu(el, at) {
+    const w = el.offsetWidth;
+    const h = el.offsetHeight;
+    let left = at.x;
+    let top = at.y;
+    if (at.item) {
+      const row = at.item.getBoundingClientRect();
+      const parent = at.item.parentNode.getBoundingClientRect();
+      left = parent.right - 3;
+      if (left + w > window.innerWidth - 8) left = parent.left - w + 3;   // no room on that side
+      top = row.top - 5;
+    } else if (at.under) {
+      const title = at.under.getBoundingClientRect();
+      left = title.left;
+      top = title.bottom + 5;
+    }
+    el.style.left = Math.round(clamp(left, 8, Math.max(8, window.innerWidth - w - 8))) + 'px';
+    el.style.top = Math.round(clamp(top, 8, Math.max(8, window.innerHeight - h - 8))) + 'px';
+  }
+
+  function pushMenu(spec, at, label, swap) {
+    const el = document.createElement('div');
+    el.className = swap ? 'menu is-swap' : 'menu';
+    el.setAttribute('role', 'menu');
+    el.setAttribute('aria-label', label);
+    el.tabIndex = -1;
+    const menu = { el, spec, rows: [], item: at.item || null };
+    fillMenu(menu);
+    menusEl.appendChild(el);
+    placeMenu(el, at);
+    menuStack.push(menu);
+    return menu;
+  }
+
+  // Closes the menus from `depth` inwards. When the last one closes, the keyboard goes back to
+  // where it was, unless something else is about to take it (`focusBack` false).
+  function closeMenus(depth = 0, focusBack = true) {
+    clearTimeout(menuTimer);
+    if (menuStack.length <= depth) return;
+    while (menuStack.length > depth) {
+      const menu = menuStack.pop();
+      if (menu.item) menu.item.setAttribute('aria-expanded', 'false');
+      menu.el.remove();
+    }
+    if (depth) return;
+    if (menuTitle) menuTitle.setAttribute('aria-expanded', 'false');
+    menuTitle = null;
+    const back = focusBeforeMenus instanceof HTMLElement && focusBeforeMenus.isConnected && !focusBeforeMenus.closest('[hidden]') ? focusBeforeMenus : code;
+    if (focusBack) back.focus({ preventScroll: true });
+  }
+
+  const menuRows = (menu) => [...menu.el.querySelectorAll('.menu-i:not(:disabled)')];
+  const menuOf = (el) => menuStack.find((menu) => menu.el === el.parentNode);
+
+  function openSubmenu(menu, el, withKeyboard) {
+    const depth = menuStack.indexOf(menu) + 1;
+    let sub = menuStack[depth];
+    if (!sub || sub.item !== el) {
+      closeMenus(depth, false);
+      const row = menu.rows[el.dataset.i];
+      el.setAttribute('aria-expanded', 'true');
+      sub = pushMenu(row.items, { item: el }, row.label, false);
+    }
+    const first = menuRows(sub)[0];
+    if (withKeyboard && first) first.focus();
+  }
+
+  // Opens the menu of a title on the bar. With the keyboard, its first row is ready.
+  function openBarMenu(title, withKeyboard) {
+    const swap = !!menuTitle;
+    closeMenus(0, false);
+    closePopover();
+    hideTip();
+    const spec = title === menuAllBtn
+      ? () => MENUS.map((m) => ({ label: m.label, items: m.items }))
+      : MENUS[[...menubarEl.children].indexOf(title)].items;
+    menuTitle = title;
+    title.setAttribute('aria-expanded', 'true');
+    const menu = pushMenu(spec, { under: title }, title.textContent.trim() || 'Menu', swap);
+    const first = menuRows(menu)[0];
+    if (withKeyboard && first) first.focus();
+    else menu.el.focus({ preventScroll: true });
+  }
+
+  // Opens a menu at a point, as for a right click on the canvas.
+  function openMenuAt(x, y, spec, label) {
+    closeMenus(0, false);
+    closePopover();
+    hideTip();
+    pushMenu(spec, { x, y }, label, false).el.focus({ preventScroll: true });
+  }
+
+  const stepBarMenu = (step) => {
+    const titles = [...menubarEl.children];
+    openBarMenu(titles[(titles.indexOf(menuTitle) + step + titles.length) % titles.length], true);
+  };
+
+  async function runMenuRow(menu, el, withKeyboard) {
+    const row = menu.rows[el.dataset.i];
+    if (!row || el.disabled) return;
+    if (row.items) { openSubmenu(menu, el, withKeyboard); return; }
+    if (!row.keep) {
+      closeMenus();   // the keyboard goes back first, so a command that moves it has the last word
+      row.run();
+      return;
+    }
+    await row.run();
+    if (!menuStack.includes(menu)) return;
+    fillMenu(menu);
+    const again = menu.el.querySelector(`.menu-i[data-i="${el.dataset.i}"]:not(:disabled)`) || menuRows(menu)[0];
+    if (again) again.focus({ preventScroll: true });
+  }
+
+  menusEl.addEventListener('click', (e) => {
+    const el = e.target instanceof Element ? e.target.closest('.menu-i') : null;
+    const menu = el && menuOf(el);
+    if (menu) runMenuRow(menu, el, e.detail === 0);
+  });
+  // The row under the pointer is the one the keyboard is on. A row with a menu of its own opens
+  // it after a moment, and a menu left behind closes after one: time to cross to it slantwise.
+  menusEl.addEventListener('pointermove', (e) => {
+    const el = e.target instanceof Element && e.pointerType !== 'touch' ? e.target.closest('.menu-i') : null;
+    const menu = el && !el.disabled && el !== document.activeElement ? menuOf(el) : null;
+    if (!menu) return;
+    el.focus({ preventScroll: true });
+    clearTimeout(menuTimer);
+    const depth = menuStack.indexOf(menu) + 1;
+    if (el.hasAttribute('aria-haspopup')) menuTimer = setTimeout(() => openSubmenu(menu, el, false), 130);
+    else if (menuStack.length > depth) menuTimer = setTimeout(() => closeMenus(depth, false), 240);
+  });
+  menusEl.addEventListener('keydown', (e) => {
+    const menu = e.target instanceof Element ? menuStack.find((m) => m.el.contains(e.target)) : null;
+    if (!menu) return;
+    const depth = menuStack.indexOf(menu);
+    const row = e.target.classList.contains('menu-i') ? e.target : null;
+    const rows = menuRows(menu);
+    const at = rows.indexOf(row);
+    const onBar = menuTitle && menuTitle !== menuAllBtn;
+    const leave = () => { const back = menu.item; closeMenus(depth, false); back.focus({ preventScroll: true }); };
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Home' || e.key === 'End') {
+      if (rows.length) {
+        const next = e.key === 'Home' ? 0 : e.key === 'End' ? rows.length - 1 : e.key === 'ArrowDown' ? at + 1 : at === -1 ? rows.length - 1 : at - 1;
+        rows[(next + rows.length) % rows.length].focus();
+      }
+    } else if (e.key === 'ArrowRight') {
+      if (row && row.hasAttribute('aria-haspopup')) openSubmenu(menu, row, true);
+      else if (onBar) stepBarMenu(1);
+    } else if (e.key === 'ArrowLeft') {
+      if (depth) leave();
+      else if (onBar) stepBarMenu(-1);
+    } else if (e.key === 'Escape') {
+      if (depth) leave();
+      else closeMenus();
+    } else if (e.key === 'Tab') {
+      closeMenus();
+    } else if (e.key.length === 1 && e.key !== ' ' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      // A letter goes to the next row that starts with it.
+      const letter = e.key.toLowerCase();
+      const hit = [...rows.slice(at + 1), ...rows.slice(0, at + 1)].find((r) => r.querySelector('.menu-t').textContent.toLowerCase().startsWith(letter));
+      if (hit) hit.focus();
+    } else {
+      return;
+    }
+    e.preventDefault();
+    e.stopPropagation();
+  });
+  // The keyboard left the menus for something else: they close.
+  menusEl.addEventListener('focusout', (e) => {
+    const to = e.relatedTarget;
+    if (menuStack.length && to instanceof Element && !to.closest('.menus, .menubar, .menu-all')) closeMenus(0, false);
+  });
+
+  // The bar: a press opens a menu, and with one open the pointer moves along to the others.
+  for (const host of [menubarEl, menuAllBtn]) {
+    const titleOf = (e) => (e.target instanceof Element ? e.target.closest('button') : null);
+    host.addEventListener('pointerdown', (e) => {
+      const title = titleOf(e);
+      if (!title || e.button !== 0) return;
+      e.preventDefault();   // the keyboard stays where it is until the menu takes it
+      if (menuTitle === title) closeMenus();
+      else openBarMenu(title, false);
+    });
+    host.addEventListener('click', (e) => {
+      const title = titleOf(e);
+      if (!title || e.detail !== 0) return;   // Enter or Space: the pointer has opened it already
+      if (menuTitle === title) closeMenus(0, false);
+      else openBarMenu(title, true);
+    });
+  }
+  menubarEl.addEventListener('pointerover', (e) => {
+    const title = e.target instanceof Element && e.pointerType !== 'touch' ? e.target.closest('button') : null;
+    if (title && menuTitle && menuTitle !== title) openBarMenu(title, false);
+  });
+  menubarEl.addEventListener('keydown', (e) => {
+    const titles = [...menubarEl.children];
+    const at = titles.indexOf(document.activeElement);
+    if (at === -1) return;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+      e.preventDefault();
+      const next = titles[(at + (e.key === 'ArrowRight' ? 1 : -1) + titles.length) % titles.length];
+      if (menuTitle) openBarMenu(next, true);
+      else next.focus();
+    } else if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      openBarMenu(titles[at], true);
+    } else if (e.key === 'Escape' && !menuTitle) {
+      e.preventDefault();
+      e.stopPropagation();
+      (focusBeforeMenus instanceof HTMLElement && focusBeforeMenus.isConnected ? focusBeforeMenus : code).focus({ preventScroll: true });
+    }
+  });
+
+  document.addEventListener('pointerdown', (e) => {
+    if (menuStack.length && e.target instanceof Element && !e.target.closest('.menus, .menubar, .menu-all')) closeMenus(0, false);
+  }, true);
+  document.addEventListener('wheel', (e) => {
+    if (menuStack.length && e.target instanceof Element && !e.target.closest('.menus')) closeMenus(0, false);
+  }, { capture: true, passive: true });
+  window.addEventListener('resize', () => closeMenus(0, false));
+  window.addEventListener('blur', () => closeMenus(0, false));
+
+  /* ============================================================
+     MODALS
+     ============================================================ */
+  const modals = []; // stack of { el, prev, dismiss }
+
+  function openModal(el, focusEl, dismiss) {
+    closePopover();
+    closeMenus(0, false);
+    hideTip();
+    const top = modals[modals.length - 1];
+    if (top) top.el.inert = true;
+    appEl.inert = true;
+    modals.push({ el, prev: document.activeElement, dismiss });
+    el.hidden = false;
+    (focusEl || el).focus({ preventScroll: true });
+  }
+
+  function closeModal(el) {
+    const i = modals.findIndex((m) => m.el === el);
+    if (i === -1) return;
+    const [m] = modals.splice(i, 1);
+    el.hidden = true;
+    el.inert = false;
+    const top = modals[modals.length - 1];
+    if (top) top.el.inert = false;
+    else appEl.inert = false;
+    const prev = m.prev instanceof HTMLElement && m.prev.isConnected && m.prev !== document.body && !m.prev.closest('[hidden]') ? m.prev : code;
+    prev.focus({ preventScroll: true });
+  }
+
+  const isModalOpen = (el) => modals.some((m) => m.el === el);
+
+  for (const el of document.querySelectorAll('.modal')) {
+    el.addEventListener('pointerdown', (e) => {
+      if (e.target !== el) return;
+      const m = modals.find((x) => x.el === el);
+      if (m && m.dismiss) m.dismiss();
+    });
+  }
+
+  const confirmEl = $('modal-confirm');
+  function confirmDialog({ title, body, ok = 'Discard' }) {
+    return new Promise((resolve) => {
+      const okBtn = $('confirm-ok');
+      const cancelBtn = $('confirm-cancel');
+      $('confirm-title').textContent = title;
+      $('confirm-body').textContent = body;
+      okBtn.textContent = ok;
+      const done = (value) => {
+        okBtn.onclick = cancelBtn.onclick = null;
+        closeModal(confirmEl);
+        resolve(value);
+      };
+      okBtn.onclick = () => done(true);
+      cancelBtn.onclick = () => done(false);
+      openModal(confirmEl, cancelBtn, () => done(false));
+    });
+  }
+
+  // Resolves true when it is safe to replace the editor content.
+  async function confirmDiscard(action) {
+    if (!isDirty() || !code.value.trim()) return true;
+    return confirmDialog({
+      title: 'Discard unsaved changes?',
+      body: `“${state.fileName}” has edits that are not saved to a file. ${action} will replace them.`,
+      ok: 'Discard changes'
+    });
+  }
+
+  /* ============================================================
+     SEGMENTED CONTROLS
+     ============================================================ */
+  const segs = [];
+
+  function fillSeg(el, options) {
+    el.innerHTML = options.map((o) =>
+      `<button type="button" role="radio" data-value="${esc(String(o.value))}"`
+      + (o.icon ? ` aria-label="${esc(o.label)}" data-tip="${esc(o.label)}"` : o.tip ? ` data-tip="${esc(o.tip)}"` : '')
+      + (o.keys ? ` data-keys="${o.keys}"` : '')
+      + `>${o.icon ? icon(o.icon) : esc(o.label)}</button>`
+    ).join('');
+    el.dataset.opts = options.map((o) => o.value).join('|');
+  }
+
+  // `options` may be a function, for a control whose choices change.
+  function buildSeg(el, options, get, set) {
+    const list = typeof options === 'function' ? options : () => options;
+    fillSeg(el, list());
+    el.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-value]');
+      if (!btn) return;
+      const opt = list().find((o) => String(o.value) === btn.dataset.value);
+      if (opt && opt.value !== get()) set(opt.value);
+    });
+    segs.push({ el, get, list });
+  }
+
+  function syncSegs() {
+    for (const { el, get, list } of segs) {
+      const options = list();
+      if (el.dataset.opts !== options.map((o) => o.value).join('|')) fillSeg(el, options);
+      const v = String(get());
+      for (const b of el.children) b.setAttribute('aria-checked', String(b.dataset.value === v));
+    }
+  }
+
+  /* ============================================================
+     CODE EDITOR — highlighted mirror under a transparent textarea
+     ============================================================ */
+  const editorEl = $('editor');
+  const edScroll = $('ed-scroll');
+  const edLines = $('ed-lines');
+  const TAB = 4;
+  const INDENT = ' '.repeat(TAB);
+
+  const KEYWORDS = new Set((
+    'subgraph end direction participant actor loop alt else opt par and critical option break rect note '
+    + 'activate deactivate autonumber title section class classDef style linkStyle click state namespace '
+    + 'dateFormat axisFormat tickInterval excludes includes todayMarker weekday commit branch checkout switch '
+    + 'merge cherry-pick group service junction x-axis y-axis bar line quadrant-1 quadrant-2 quadrant-3 '
+    + 'quadrant-4 accTitle accDescr root showData box create destroy link links properties details columns '
+    + 'block space interpolate'
+  ).split(' '));
+  const INLINE_KEYWORDS = {
+    participant: new Set(['as']), actor: new Set(['as']), state: new Set(['as']),
+    note: new Set(['left', 'right', 'of', 'over']),
+    service: new Set(['in']), group: new Set(['in']), junction: new Set(['in']),
+    commit: new Set(['id', 'tag', 'type']), merge: new Set(['id', 'tag', 'type']), branch: new Set(['order']),
+    click: new Set(['href', 'call', 'callback']),
+    direction: new Set(['TB', 'TD', 'BT', 'LR', 'RL'])
+  };
+  const DIRECTIONS = new Set(['TB', 'TD', 'BT', 'LR', 'RL']);
+
+  const RE_STR = /"(?:[^"\\]|\\.)*"?/y;
+  const RE_ER = /[|}][|o](?:--|\.\.)[|o][|{]/y;
+  const RE_ARROW = /(?:<\||(?<!\w)[xo*<](?=--|==|-\.))?(?:-\.+->?|-{2,}|={2,}|~{3,}|(?<![\w.])\.\.(?![\w.]))(?:\|>|>>|[>)]|[xo*](?!\w))?|-?->>|->|-x(?!\w)|-\)/y;
+  const RE_NUM = /\d+(?:\.\d+)?[A-Za-z%]*/y;
+  const RE_WORD = /[A-Za-z_]\w*/y;
+  const RE_WORD_FIRST = /[A-Za-z_]\w*(?:-(?!-)\w+)*/y;
+  const RE_OPEN = /[[({]+/y;
+  const RE_CLOSE = /[\])}]+/y;
+
+  const tk = (cls, text) => `<span class="tk-${cls}">${esc(text)}</span>`;
+
+  // A line of XML (a draw.io file) is highlighted on its own, so its kind is where it starts:
+  // in text, inside a tag, inside a comment, or inside a "…" or '…' attribute value.
+  const XML_TEXT = 3;
+  const XML_TAG = 4;
+  const XML_COMMENT = 5;
+  const XML_DQ = 6;
+  const XML_SQ = 7;
+  const XML_COMMENT_OPEN = '<\x21--';   // spelled so the build can put this script inside the page
+  const RE_XML_OPEN = /<[/?!]?/y;
+  const RE_XML_NAME = /[^\s<>/="'?]+/y;
+
+  // Walks one line from `state`, passes each piece to `emit(class, text)` when there is one, and
+  // returns the state the next line starts in.
+  function scanXml(text, state, emit) {
+    const n = text.length;
+    const put = (cls, from, to) => { if (emit && to > from) emit(cls, text.slice(from, to)); };
+    let i = 0;
+    while (i < n) {
+      if (state === XML_COMMENT) {
+        const end = text.indexOf('-->', i);
+        const stop = end === -1 ? n : end + 3;
+        put('comment', i, stop);
+        i = stop;
+        if (end !== -1) state = XML_TEXT;
+      } else if (state === XML_DQ || state === XML_SQ) {
+        const end = text.indexOf(state === XML_DQ ? '"' : "'", i);
+        const stop = end === -1 ? n : end + 1;
+        put('str', i, stop);
+        i = stop;
+        if (end !== -1) state = XML_TAG;
+      } else if (state === XML_TAG) {
+        const ch = text[i];
+        if (ch === '>' || ((ch === '/' || ch === '?') && text[i + 1] === '>')) {
+          const stop = ch === '>' ? i + 1 : i + 2;
+          put('punc', i, stop);
+          i = stop;
+          state = XML_TEXT;
+        } else if (ch === '"' || ch === "'") {
+          const end = text.indexOf(ch, i + 1);
+          const stop = end === -1 ? n : end + 1;
+          put('str', i, stop);
+          i = stop;
+          if (end === -1) state = ch === '"' ? XML_DQ : XML_SQ;
+        } else if (ch === '=') {
+          put('punc', i, i + 1);
+          i++;
+        } else {
+          RE_XML_NAME.lastIndex = i;
+          const m = RE_XML_NAME.exec(text);
+          const stop = m ? i + m[0].length : i + 1;
+          put(m ? 'meta' : null, i, stop);
+          i = stop;
+        }
+      } else {
+        const lt = text.indexOf('<', i);
+        if (lt === -1) { put(null, i, n); break; }
+        put(null, i, lt);
+        if (text.startsWith(XML_COMMENT_OPEN, lt)) {
+          const end = text.indexOf('-->', lt + 4);
+          const stop = end === -1 ? n : end + 3;
+          put('comment', lt, stop);
+          i = stop;
+          if (end === -1) state = XML_COMMENT;
+        } else {
+          RE_XML_OPEN.lastIndex = lt;
+          const open = RE_XML_OPEN.exec(text)[0];
+          put('punc', lt, lt + open.length);
+          i = lt + open.length;
+          RE_XML_NAME.lastIndex = i;
+          const m = RE_XML_NAME.exec(text);
+          if (m) { put('kw', i, i + m[0].length); i += m[0].length; }
+          state = XML_TAG;
+        }
+      }
+    }
+    return state;
+  }
+
+  // PlantUML: its comments, the lines that open with @ or !, its words, arrows, strings and
+  // colours. Past the colon that starts a message or a label, the words are text.
+  const PUML = 8;           // a line of PlantUML
+  const PUML_COMMENT = 9;   // one inside a comment that runs over lines: /' ... '/
+  const PUML_WORDS = new Set(('abstract activate actor agent also alt annotation archimate artifact as autonumber bottom boundary box break caption card case '
+    + 'circle class cloud collections component control critical database deactivate destroy detach direction down else elseif end endfooter endfork '
+    + 'endheader endif endlegend endnote endsplit endswitch endtitle endwhile entity enum exception file folder footer fork frame group header hexagon hide '
+    + 'if interface is json kill label left legend loop map namespace newpage node note object of on opt over package par participant partition person '
+    + 'port protocol queue rectangle ref repeat return right scale show skinparam split stack start state stop storage struct switch then title together '
+    + 'top up usecase while').split(' '));
+  const RE_PUML_ARROW = /(?:[<>*#^+|]|\\\\|\/\/)*[-.=~]+(?:\[[^\]\n]*\])?[-.=~]*(?:[<>*#^+|]|\\\\|\/\/)*/y;
+  const RE_PUML_WORD = /[A-Za-z_]\w*/y;
+  function highlightPlantuml(text, kind) {
+    const head = text.trimStart();
+    if (kind === PUML_COMMENT || head[0] === "'" || head.startsWith("/'")) return tk('comment', text);
+    let i = text.length - head.length;
+    let out = esc(text.slice(0, i));
+    const opener = /^[@!]\w+/.exec(head);
+    if (opener) { out += tk('meta', opener[0]); i += opener[0].length; }
+    let plain = '';
+    let said = false;
+    const n = text.length;
+    const flush = () => { if (plain) { out += esc(plain); plain = ''; } };
+    const emit = (cls, t) => { flush(); out += tk(cls, t); i += t.length; };
+    const take = (re) => { re.lastIndex = i; const m = re.exec(text); return m && m[0] ? m[0] : null; };
+    while (i < n) {
+      const ch = text[i];
+      let t;
+      if (ch === '"' && (t = take(RE_STR))) { emit('str', t); continue; }
+      if (said) { plain += ch; i++; continue; }
+      if (ch === ':') { said = true; emit('punc', ch); continue; }
+      if (ch === '<' && text[i + 1] === '<' && text.indexOf('>>', i + 2) !== -1) { emit('label', text.slice(i, text.indexOf('>>', i + 2) + 2)); continue; }
+      if (ch === '#' && /\w/.test(text[i + 1] || '')) { emit('num', /^#\w+/.exec(text.slice(i))[0]); continue; }
+      if ('-.=~<>*^|\\/+#'.includes(ch) && (t = take(RE_PUML_ARROW)) && t.length > 1) { emit('arrow', t); continue; }
+      if (/[A-Za-z_]/.test(ch)) {
+        t = take(RE_PUML_WORD);
+        if (PUML_WORDS.has(t.toLowerCase())) emit('kw', t);
+        else { plain += t; i += t.length; }
+        continue;
+      }
+      if (ch >= '0' && ch <= '9' && !/\w/.test(text[i - 1] || '')) { emit('num', take(RE_NUM)); continue; }
+      if ('{}()[]'.includes(ch)) { emit('punc', ch); continue; }
+      plain += ch; i++;
+    }
+    flush();
+    return out;
+  }
+
+  // Graphviz's DOT: its comments, its words, the names of attributes, arrows, strings and numbers.
+  const DOT = 10;           // a line of DOT
+  const DOT_COMMENT = 11;   // one inside a comment that runs over lines: /* ... */
+  const RE_DOT_WORD = /[A-Za-z_\u0080-\uffff][\w\u0080-\uffff]*/y;
+  function highlightDot(text, kind) {
+    let out = '';
+    let plain = '';
+    let i = 0;
+    const n = text.length;
+    const flush = () => { if (plain) { out += esc(plain); plain = ''; } };
+    const emit = (cls, t) => { flush(); out += tk(cls, t); i += t.length; };
+    const take = (re) => { re.lastIndex = i; const m = re.exec(text); return m && m[0] ? m[0] : null; };
+    if (kind === DOT_COMMENT) {
+      // The comment that an earlier line opened ends on this one, or runs on past it.
+      const end = text.indexOf('*/');
+      emit('comment', end === -1 ? text : text.slice(0, end + 2));
+    }
+    while (i < n) {
+      const ch = text[i];
+      let t;
+      if (ch === '"' && (t = take(RE_STR))) { emit('str', t); continue; }
+      // A comment runs to the end of the line; one that opens with /* may end before it.
+      if ((ch === '/' && text[i + 1] === '/') || (ch === '#' && !text.slice(0, i).trim())) { emit('comment', text.slice(i)); continue; }
+      if (ch === '/' && text[i + 1] === '*') { const end = text.indexOf('*/', i + 2); emit('comment', end === -1 ? text.slice(i) : text.slice(i, end + 2)); continue; }
+      if (ch === '-' && (text[i + 1] === '>' || text[i + 1] === '-')) { emit('arrow', text.substr(i, 2)); continue; }
+      if (/[A-Za-z_\u0080-\uffff]/.test(ch)) {
+        t = take(RE_DOT_WORD);
+        const word = t.toLowerCase();
+        if (word === 'graph' || word === 'digraph' || word === 'strict') emit('type', t);
+        else if (word === 'subgraph' || word === 'node' || word === 'edge') emit('kw', t);
+        else if (/^\s*=/.test(text.slice(i + t.length))) emit('meta', t);   // the name of an attribute
+        else { plain += t; i += t.length; }
+        continue;
+      }
+      if ((ch >= '0' && ch <= '9') || (ch === '.' && /\d/.test(text[i + 1] || ''))) { emit('num', /^\d*\.?\d*/.exec(text.slice(i))[0]); continue; }
+      if ('{}[];,='.includes(ch)) { emit('punc', ch); continue; }
+      plain += ch; i++;
+    }
+    flush();
+    return out;
+  }
+
+  // kind: 0 = body line, 1 = YAML front matter, 2 = diagram declaration line, 3 to 7 = XML,
+  // 8 and 9 = PlantUML, 10 and 11 = DOT
+  function highlight(text, kind) {
+    if (!text) return '';
+    if (kind >= DOT) return highlightDot(text, kind);
+    if (kind >= PUML) return highlightPlantuml(text, kind);
+    if (kind >= XML_TEXT) {
+      let html = '';
+      scanXml(text, kind, (cls, piece) => { html += cls ? tk(cls, piece) : esc(piece); });
+      return html;
+    }
+    if (kind === 1) {
+      if (/^\s*---\s*$/.test(text)) return tk('meta', text);
+      const m = /^(\s*(?:-\s+)?)([\w.-]+)(\s*:)(.*)$/.exec(text);
+      return m ? esc(m[1]) + tk('meta', m[2]) + tk('punc', m[3]) + (m[4] ? tk('str', m[4]) : '') : esc(text);
+    }
+    const head = text.trimStart();
+    if (head.startsWith('%%{')) return tk('meta', text);
+    if (head.startsWith('%%')) return tk('comment', text);
+
+    let out = '';
+    let plain = '';
+    let i = 0;
+    let depth = 0;        // bracket nesting: label text inside brackets stays plain
+    let first = true;     // no token seen yet on this line
+    let lineKw = '';
+    const n = text.length;
+    const flush = () => { if (plain) { out += esc(plain); plain = ''; } };
+    const take = (re) => { re.lastIndex = i; const m = re.exec(text); return m && m[0] ? m[0] : null; };
+    const emit = (cls, t) => { flush(); out += tk(cls, t); i += t.length; first = false; };
+
+    while (i < n) {
+      const ch = text[i];
+      if (ch === ' ' || ch === '\t') { plain += ch; i++; continue; }
+      let t;
+      if (ch === '"') { emit('str', take(RE_STR)); continue; }
+      if (depth === 0 && (ch === '|' || ch === '}') && (t = take(RE_ER))) { emit('arrow', t); continue; }
+      if (ch === '[' || ch === '(' || ch === '{') { t = take(RE_OPEN); depth += t.length; emit('punc', t); continue; }
+      if (ch === ']' || ch === ')' || ch === '}') { t = take(RE_CLOSE); depth = Math.max(0, depth - t.length); emit('punc', t); continue; }
+      if (depth > 0) { plain += ch; i++; continue; }
+      if ((t = take(RE_ER)) || (t = take(RE_ARROW))) {
+        emit('arrow', t);
+        if (text[i] === '|') {
+          const j = text.indexOf('|', i + 1);
+          if (j !== -1) emit('label', text.slice(i, j + 1));
+        }
+        continue;
+      }
+      if (ch >= '0' && ch <= '9' && !/\w/.test(text[i - 1] || '')) { emit('num', take(RE_NUM)); continue; }
+      if (/[A-Za-z_]/.test(ch)) {
+        t = take(first ? RE_WORD_FIRST : RE_WORD);
+        let cls = null;
+        if (first) {
+          lineKw = t.toLowerCase();
+          if (kind === 2) cls = 'type';
+          else if (KEYWORDS.has(t) || KEYWORDS.has(lineKw)) cls = 'kw';
+        } else if (kind === 2 ? DIRECTIONS.has(t) : (INLINE_KEYWORDS[lineKw] && INLINE_KEYWORDS[lineKw].has(t))) {
+          cls = 'kw';
+        }
+        if (cls) emit(cls, t);
+        else { plain += t; i += t.length; first = false; }
+        continue;
+      }
+      plain += ch; i++; first = false;
+    }
+    flush();
+    return out;
+  }
+
+  // A line is known by its kind and its text: one character for the kind, "0" onwards, then the text.
+  const hlCache = new Map();
+  function lineHtml(sig) {
+    let html = hlCache.get(sig);
+    if (html === undefined) {
+      if (hlCache.size > 4000) hlCache.clear();
+      html = highlight(sig.slice(1), sig.charCodeAt(0) - 48);
+      hlCache.set(sig, html);
+    }
+    return html;
+  }
+
+  function lineKinds(lines, src) {
+    const kinds = new Uint8Array(lines.length);
+    let i = 0;
+    const first = lines.find((ln) => ln.trim());
+    if (first && isDrawio(first)) {
+      let at = XML_TEXT;
+      for (; i < lines.length; i++) {
+        kinds[i] = at;
+        at = scanXml(lines[i], at, null);
+      }
+      return kinds;
+    }
+    if (first && /^\s*@start/i.test(lines.find((ln) => ln.trim() && !/^\s*'/.test(ln)) || '')) {
+      let inside = false;
+      for (; i < lines.length; i++) {
+        kinds[i] = inside ? PUML_COMMENT : PUML;
+        if (inside) inside = !lines[i].includes("'/");
+        else inside = lines[i].includes("/'") && !lines[i].includes("'/", lines[i].indexOf("/'") + 2);
+      }
+      return kinds;
+    }
+    if (first && isDot(src)) {
+      let inside = false;
+      for (; i < lines.length; i++) {
+        kinds[i] = inside ? DOT_COMMENT : DOT;
+        if (inside) inside = !lines[i].includes('*/');
+        else inside = lines[i].includes('/*') && !lines[i].includes('*/', lines[i].indexOf('/*') + 2);
+      }
+      return kinds;
+    }
+    if (/^\s*---\s*$/.test(lines[0])) {
+      let end = -1;
+      for (let j = 1; j < lines.length; j++) if (/^\s*---\s*$/.test(lines[j])) { end = j; break; }
+      if (end > 0) { kinds.fill(1, 0, end + 1); i = end + 1; }
+    }
+    for (; i < lines.length; i++) {
+      const t = lines[i].trim();
+      if (t && !t.startsWith('%%')) { kinds[i] = 2; break; }
+    }
+    return kinds;
+  }
+
+  function makeRow(sig) {
+    const row = document.createElement('div');
+    row.className = 'ed-line';
+    row.innerHTML = '<span class="ed-num"></span><span class="ed-text"></span>';
+    row.lastChild.innerHTML = lineHtml(sig);
+    return row;
+  }
+
+  let edSigs = [];
+  let edActiveRow = null;
+  let edErrorRow = null;
+  let errorLine = null; // 1-based line of the current syntax error, if known
+
+  // Re-render only the rows that changed since the last call.
+  function renderEditor() {
+    const lines = code.value.split('\n');
+    const kinds = lineKinds(lines, code.value);
+    const next = lines.map((ln, i) => String.fromCharCode(48 + kinds[i]) + ln);
+    const prev = edSigs;
+    const max = Math.min(prev.length, next.length);
+    let a = 0;
+    while (a < max && prev[a] === next[a]) a++;
+    let pe = prev.length;
+    let ne = next.length;
+    while (pe > a && ne > a && prev[pe - 1] === next[ne - 1]) { pe--; ne--; }
+
+    const rows = edLines.children;
+    const common = Math.min(pe, ne) - a;
+    for (let i = 0; i < common; i++) rows[a + i].lastChild.innerHTML = lineHtml(next[a + i]);
+    if (ne - a > common) {
+      const frag = document.createDocumentFragment();
+      for (let i = a + common; i < ne; i++) frag.appendChild(makeRow(next[i]));
+      edLines.insertBefore(frag, rows[a + common] || null);
+    } else {
+      for (let i = pe - 1; i >= a + common; i--) rows[i].remove();
+    }
+    edSigs = next;
+
+    editorEl.style.setProperty('--digits', String(Math.max(2, String(next.length).length)));
+    $('st-lines').textContent = `${next.length} ${next.length === 1 ? 'line' : 'lines'}`;
+    $('st-chars').textContent = `${code.value.length.toLocaleString()} chars`;
+    markErrorRow();
+    updateCursor();
+  }
+
+  function markErrorRow() {
+    const row = errorLine ? edLines.children[errorLine - 1] || null : null;
+    if (row === edErrorRow) return;
+    if (edErrorRow) edErrorRow.classList.remove('is-error');
+    if (row) row.classList.add('is-error');
+    edErrorRow = row;
+  }
+
+  function updateCursor() {
+    const v = code.value;
+    const s = code.selectionStart;
+    const e = code.selectionEnd;
+    const pos = code.selectionDirection === 'backward' ? s : e;
+    let line = 0;
+    let lineStart = 0;
+    for (let i = v.indexOf('\n'); i !== -1 && i < pos; i = v.indexOf('\n', i + 1)) { line++; lineStart = i + 1; }
+    $('st-cursor').textContent = `Ln ${line + 1}, Col ${pos - lineStart + 1}` + (s !== e ? `  (${e - s} selected)` : '');
+
+    const row = document.activeElement === code && s === e ? edLines.children[line] || null : null;
+    if (row !== edActiveRow) {
+      if (edActiveRow) edActiveRow.classList.remove('is-active');
+      if (row) row.classList.add('is-active');
+      edActiveRow = row;
+    }
+    followCaret();
+  }
+
+  function applyTypography() {
+    chWidth = 0;   // the font is about to change
+    editorEl.style.setProperty('--ed-fs', state.fontSize + 'px');
+    editorEl.style.setProperty('--ed-lh', Math.round(state.fontSize * 1.62) + 'px');
+    editorEl.classList.toggle('is-wrap', state.wrap);
+    code.wrap = state.wrap ? 'soft' : 'off';
+  }
+
+  function lineRange(lineNumber) {
+    const v = code.value;
+    let start = 0;
+    for (let n = 1; n < lineNumber; n++) {
+      const nl = v.indexOf('\n', start);
+      if (nl === -1) break;
+      start = nl + 1;
+    }
+    let end = v.indexOf('\n', start);
+    if (end === -1) end = v.length;
+    return [start, end];
+  }
+
+  function jumpToLine(lineNumber) {
+    const n = clamp(lineNumber, 1, edSigs.length);
+    const [start, end] = lineRange(n);
+    code.focus({ preventScroll: true });
+    code.setSelectionRange(start, end);
+    const row = edLines.children[n - 1];
+    if (row) row.scrollIntoView({ block: 'center' });
+    edScroll.scrollLeft = 0;
+  }
+
+  // Brings the line of this place in the text into view, without moving the caret.
+  function showOffset(offset, block = 'start') {
+    const row = edLines.children[code.value.slice(0, offset).split('\n').length - 1];
+    if (!row) return;
+    const box = row.getBoundingClientRect();
+    const frame = edScroll.getBoundingClientRect();
+    if (box.top < frame.top || box.bottom > frame.bottom) row.scrollIntoView({ block });
+  }
+
+  let chWidth = 0;   // the width of a character in the editor's font, measured when first needed
+  function charWidth() {
+    if (!chWidth) {
+      const probe = document.createElement('span');
+      probe.textContent = '0'.repeat(40);
+      probe.style.cssText = 'position:absolute;visibility:hidden;white-space:pre';
+      editorEl.appendChild(probe);
+      chWidth = probe.getBoundingClientRect().width / 40;
+      probe.remove();
+    }
+    return chWidth;
+  }
+
+  // Selects a stretch of the text and brings its start into view, unless it is there already.
+  function revealRange(start, end) {
+    code.focus({ preventScroll: true });
+    code.setSelectionRange(start, end);
+    const row = edLines.children[code.value.slice(0, start).split('\n').length - 1];
+    if (!row) return;
+    const box = row.getBoundingClientRect();
+    const frame = edScroll.getBoundingClientRect();
+    if (box.top < frame.top || box.bottom > frame.bottom) row.scrollIntoView({ block: 'center' });
+    // Sideways too: the lines of a draw.io file are long.
+    const gutter = row.firstChild.offsetWidth;
+    const x = state.wrap ? 0 : (start - (code.value.lastIndexOf('\n', start - 1) + 1)) * charWidth();
+    edScroll.scrollLeft = x < edScroll.clientWidth - gutter - 120 ? 0 : x - 60;
+  }
+
+  // Apply an edit through the browser's editing pipeline so native undo/redo keeps working.
+  function edit(start, end, text, selStart, selEnd) {
+    code.focus({ preventScroll: true });
+    if (start !== end || text !== '') {
+      code.setSelectionRange(start, end);
+      let ok = false;
+      try {
+        ok = text === '' ? document.execCommand('delete') : document.execCommand('insertText', false, text);
+      } catch (_) { ok = false; }
+      if (!ok) {
+        code.setRangeText(text, start, end, 'end');
+        code.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+    }
+    if (selStart != null) code.setSelectionRange(selStart, selEnd == null ? selStart : selEnd);
+  }
+
+  // Bounds of the full lines touched by the selection (a selection ending at column 0 excludes that line).
+  function blockBounds(v, s, e) {
+    if (e > s && v[e - 1] === '\n') e--;
+    const ls = v.lastIndexOf('\n', s - 1) + 1;
+    let le = v.indexOf('\n', e);
+    if (le === -1) le = v.length;
+    return [ls, le];
+  }
+
+  const editorActions = {
+    toggleComment() {
+      const v = code.value, s = code.selectionStart, e = code.selectionEnd;
+      const [ls, le] = blockBounds(v, s, e);
+      const block = v.slice(ls, le);
+      const lines = block.split('\n');
+      const filled = lines.filter((l) => l.trim());
+      if (!filled.length) return;
+      // Mermaid comments start with %%; in a draw.io file each line becomes an XML comment.
+      const xml = isDrawio(v);
+      // PlantUML's comments start with an apostrophe, and DOT's with two slashes.
+      const mark = isPlantuml(v) ? "'" : isDot(v) ? '//' : null;
+      if (mark) {
+        const on = new RegExp(`^(\\s*)${mark}\\s?`);
+        const off = filled.every((l) => on.test(l));
+        const changed = lines.map((l) => (!l.trim() ? l : off ? l.replace(on, '$1') : l.replace(/^(\s*)/, `$1${mark} `))).join('\n');
+        const moved = changed.length - block.length;
+        if (s === e) edit(ls, le, changed, clamp(s + moved, ls, ls + changed.length));
+        else edit(ls, le, changed, ls, ls + changed.length);
+        return;
+      }
+      const allCommented = filled.every((l) => (xml ? /^\s*<\x21--.*-->\s*$/ : /^\s*%%(?!\{)/).test(l));
+      const updated = lines.map((l) => {
+        if (!l.trim()) return l;
+        if (xml) {
+          return allCommented
+            ? l.replace(/^(\s*)<\x21-- ?/, '$1').replace(/ ?-->(\s*)$/, '$1')
+            : l.replace(/^(\s*)(.*?)(\s*)$/, `$1${XML_COMMENT_OPEN} $2 -->$3`);
+        }
+        return allCommented ? l.replace(/^(\s*)%%\s?/, '$1') : l.replace(/^(\s*)/, '$1%% ');
+      }).join('\n');
+      const delta = updated.length - block.length;
+      if (s === e) edit(ls, le, updated, clamp(s + delta, ls, ls + updated.length));
+      else edit(ls, le, updated, ls, ls + updated.length);
+    },
+    moveLines(dir) {
+      const v = code.value, s = code.selectionStart, e = code.selectionEnd;
+      const [ls, le] = blockBounds(v, s, e);
+      const block = v.slice(ls, le);
+      if (dir < 0) {
+        if (ls === 0) return;
+        const ps = v.lastIndexOf('\n', ls - 2) + 1;
+        const above = v.slice(ps, ls - 1);
+        edit(ps, le, block + '\n' + above, s - above.length - 1, e - above.length - 1);
+      } else {
+        if (le === v.length) return;
+        let ne = v.indexOf('\n', le + 1);
+        if (ne === -1) ne = v.length;
+        const below = v.slice(le + 1, ne);
+        edit(ls, ne, below + '\n' + block, s + below.length + 1, e + below.length + 1);
+      }
+    },
+    duplicateLines(dir) {
+      const v = code.value, s = code.selectionStart, e = code.selectionEnd;
+      const [ls, le] = blockBounds(v, s, e);
+      const block = v.slice(ls, le);
+      const shift = dir > 0 ? block.length + 1 : 0;
+      edit(le, le, '\n' + block, s + shift, e + shift);
+    }
+  };
+
+  // Undo, redo, cut and copy are the browser's own, and act on the text field: so it takes the
+  // keyboard first, with its selection as it was left.
+  function editorCommand(name) {
+    code.focus({ preventScroll: true });
+    try { document.execCommand(name); } catch (_) { /* the browser has no such command */ }
+  }
+
+  // Reading the clipboard is the browser's to allow. Where it won't, the keyboard still pastes.
+  async function pasteIntoEditor() {
+    code.focus({ preventScroll: true });
+    try {
+      const text = await navigator.clipboard.readText();
+      if (text) edit(code.selectionStart, code.selectionEnd, text.replace(/\r\n?/g, '\n'));
+    } catch (_) {
+      toast(`The browser keeps the clipboard from menus here: paste with ${fmtKeys('Mod+V')}`, 'info');
+    }
+  }
+
+  const PAIRS = { '[': ']', '(': ')', '{': '}', '"': '"' };
+  const CLOSERS = new Set([']', ')', '}', '"']);
+  const BLOCK_OPENERS = /^(?:subgraph|loop|alt|opt|par|critical|break|rect|box|section)\b/;
+
+  code.addEventListener('keydown', (e) => {
+    if (e.isComposing) return;
+    const v = code.value;
+    const s = code.selectionStart;
+    const en = code.selectionEnd;
+    const mod = isMac ? e.metaKey : e.ctrlKey;
+    // Mermaid is indented by four spaces. A draw.io file by two, as draw.io writes it, and so are PlantUML and DOT.
+    const xml = isDrawio(v);
+    const tab = xml || isPlantuml(v) || isDot(v) ? 2 : TAB;
+    const unit = ' '.repeat(tab);
+
+    if (e.key === 'Tab' && !mod && !e.altKey) {
+      e.preventDefault();
+      if (!e.shiftKey && !v.slice(s, en).includes('\n')) {
+        const col = s - (v.lastIndexOf('\n', s - 1) + 1);
+        const count = tab - (col % tab);
+        edit(s, en, ' '.repeat(count), s + count);
+        return;
+      }
+      const [ls, le] = blockBounds(v, s, en);
+      const block = v.slice(ls, le);
+      let dFirst = 0;
+      let dTotal = 0;
+      const out = block.split('\n').map((ln, idx) => {
+        if (e.shiftKey) {
+          const m = (xml ? /^(?: {1,2}|\t)/ : /^(?: {1,4}|\t)/).exec(ln);
+          const cut = m ? m[0].length : 0;
+          if (idx === 0) dFirst = -Math.min(cut, s - ls);
+          dTotal -= cut;
+          return ln.slice(cut);
+        }
+        if (!ln.trim()) return ln;
+        if (idx === 0) dFirst = tab;
+        dTotal += tab;
+        return unit + ln;
+      }).join('\n');
+      if (out !== block) edit(ls, le, out, Math.max(ls, s + dFirst), Math.max(ls, en + dTotal));
+      return;
+    }
+
+    if (e.key === 'Enter' && !mod && !e.altKey && !e.shiftKey) {
+      e.preventDefault();
+      const ls = v.lastIndexOf('\n', s - 1) + 1;
+      const before = v.slice(ls, s);
+      const indent = /^[ \t]*/.exec(before)[0];
+      const trimmed = before.trim();
+      if (xml) {
+        // After a tag that opens, the next line goes a step in; between a pair of tags, the pair opens up.
+        const opens = /<[A-Za-z_][\w:.-]*(?:\s[^<>]*)?(?<!\/)>$/.test(trimmed);
+        if (opens && v.startsWith('</', en)) edit(s, en, '\n' + indent + unit + '\n' + indent, s + 1 + indent.length + tab);
+        else edit(s, en, '\n' + indent + (opens ? unit : ''), s + 1 + indent.length + (opens ? tab : 0));
+        return;
+      }
+      if (trimmed.endsWith('{') && v[en] === '}') {
+        edit(s, en, '\n' + indent + INDENT + '\n' + indent, s + 1 + indent.length + TAB);
+        return;
+      }
+      const deeper = trimmed.endsWith('{') || BLOCK_OPENERS.test(trimmed) ? INDENT : '';
+      edit(s, en, '\n' + indent + deeper, s + 1 + indent.length + deeper.length);
+      return;
+    }
+
+    if (mod && !e.altKey && (e.key === '/' || e.code === 'Slash')) {
+      e.preventDefault();
+      editorActions.toggleComment();
+      return;
+    }
+
+    if (e.altKey && !mod && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+      e.preventDefault();
+      const dir = e.key === 'ArrowUp' ? -1 : 1;
+      if (e.shiftKey) editorActions.duplicateLines(dir);
+      else editorActions.moveLines(dir);
+      return;
+    }
+
+    if (mod || e.altKey) return;
+
+    // Type over a closing character that is already there.
+    if (s === en && CLOSERS.has(e.key) && v[s] === e.key) {
+      e.preventDefault();
+      code.setSelectionRange(s + 1, s + 1);
+      return;
+    }
+
+    if (PAIRS[e.key]) {
+      const close = PAIRS[e.key];
+      if (s !== en) {
+        e.preventDefault();
+        edit(s, en, e.key + v.slice(s, en) + close, s + 1, en + 1);
+        return;
+      }
+      const next = v[s] || '';
+      const prev = v[s - 1] || '';
+      const roomAfter = !next || /[\s\])}>|,;:]/.test(next);
+      const quoteOk = e.key !== '"' || !/[\w"]/.test(prev);
+      if (roomAfter && quoteOk) {
+        e.preventDefault();
+        edit(s, s, e.key + close, s + 1);
+      }
+      return;
+    }
+
+    if (e.key === 'Backspace' && s === en && s > 0 && PAIRS[v[s - 1]] && PAIRS[v[s - 1]] === v[s]) {
+      e.preventDefault();
+      edit(s - 1, s + 1, '', s - 1);
+    }
+  });
+
+  // Click a line number to select that line.
+  edLines.addEventListener('mousedown', (e) => {
+    const num = e.target instanceof Element ? e.target.closest('.ed-num') : null;
+    if (!num) return;
+    e.preventDefault();
+    const index = Array.prototype.indexOf.call(edLines.children, num.parentNode);
+    const [start, end] = lineRange(index + 1);
+    code.focus({ preventScroll: true });
+    code.setSelectionRange(start, Math.min(code.value.length, end + 1));
+  });
+
+  document.addEventListener('selectionchange', () => { if (document.activeElement === code) updateCursor(); });
+  // Not every browser reports caret moves inside a textarea through selectionchange.
+  for (const type of ['focus', 'blur', 'keyup', 'pointerup']) code.addEventListener(type, updateCursor);
+
+  /* ---------- Find: Ctrl+F looks through the source ---------- */
+  const findBar = $('findbar');
+  const findInput = $('find-input');
+  const findBtn = $('btn-find');
+  let findHits = [];   // where each match starts
+  let findAt = -1;     // the match the bar is on
+
+  // Paints the match on the highlighted copy of the text: the textarea shows its own selection
+  // only while it has the focus, and the focus is in the find bar.
+  function paintFind() {
+    if (!window.CSS || !CSS.highlights) return;
+    CSS.highlights.delete('find-hit');
+    if (findBar.hidden || findAt < 0) return;
+    const text = code.value;
+    const start = findHits[findAt];
+    const row = edLines.children[text.slice(0, start).split('\n').length - 1];
+    if (!row) return;
+    // Walk the pieces of the row's text to the characters of the match.
+    const from = start - (text.lastIndexOf('\n', start - 1) + 1);
+    const to = from + findInput.value.length;
+    const walker = document.createTreeWalker(row.lastChild, NodeFilter.SHOW_TEXT);
+    const range = document.createRange();
+    let seen = 0;
+    let begun = false;
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const next = seen + node.length;
+      if (!begun && from < next) { range.setStart(node, from - seen); begun = true; }
+      if (begun && to <= next) {
+        range.setEnd(node, to - seen);
+        CSS.highlights.set('find-hit', new Highlight(range));
+        return;
+      }
+      seen = next;
+    }
+  }
+
+  // Brings the match into view, up and down and sideways, without taking the focus.
+  function showMatch() {
+    const start = findHits[findAt];
+    showOffset(start, 'center');
+    if (state.wrap) return;
+    const x = (start - (code.value.lastIndexOf('\n', start - 1) + 1)) * charWidth();
+    const gutter = edLines.firstChild ? edLines.firstChild.firstChild.offsetWidth : 0;
+    const room = edScroll.clientWidth - gutter;
+    if (x < edScroll.scrollLeft || x > edScroll.scrollLeft + room - 120) edScroll.scrollLeft = Math.max(0, x - 60);
+  }
+
+  // Finds every match and settles on one: the first from the caret on (step 0), the next one (1)
+  // or the one before (-1). `quiet` leaves the view where it is, for when the text itself changed.
+  function runFind(step, quiet) {
+    const needle = findInput.value.toLowerCase();
+    const before = findAt >= 0 && findAt < findHits.length ? findHits[findAt] : code.selectionStart;
+    findHits = [];
+    if (needle) {
+      const hay = code.value.toLowerCase();
+      for (let i = hay.indexOf(needle); i !== -1; i = hay.indexOf(needle, i + needle.length)) findHits.push(i);
+    }
+    const last = findHits.length - 1;
+    if (last < 0) {
+      findAt = -1;
+    } else if (step < 0) {
+      findAt = last;
+      for (let i = last; i >= 0; i--) if (findHits[i] < before) { findAt = i; break; }
+    } else {
+      findAt = findHits.findIndex((hit) => (step > 0 ? hit > before : hit >= before));
+      if (findAt === -1) findAt = 0;
+    }
+    findBar.classList.toggle('is-none', !!needle && last < 0);
+    $('find-count').textContent = !needle ? '' : last < 0 ? 'No matches' : `${findAt + 1} of ${last + 1}`;
+    if (findAt >= 0 && !quiet) showMatch();
+    paintFind();
+  }
+
+  function openFind() {
+    if (state.layout === 'preview') setLayout('split');
+    findBar.hidden = false;
+    findBtn.setAttribute('aria-pressed', 'true');
+    // What is selected on one line is what to look for.
+    const chosen = code.value.slice(code.selectionStart, code.selectionEnd);
+    if (chosen && !chosen.includes('\n')) findInput.value = chosen;
+    findAt = -1;
+    findInput.focus();
+    findInput.select();
+    runFind(0);
+  }
+
+  // Closing leaves the caret on the match, ready to edit it.
+  function closeFind() {
+    if (findBar.hidden) return;
+    const start = findAt >= 0 ? findHits[findAt] : -1;
+    findBar.hidden = true;
+    findBtn.setAttribute('aria-pressed', 'false');
+    paintFind();
+    code.focus({ preventScroll: true });
+    if (start >= 0) code.setSelectionRange(start, start + findInput.value.length);
+  }
+
+  findInput.addEventListener('input', () => runFind(0));
+  findInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); runFind(e.shiftKey ? -1 : 1); }
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeFind(); }
+  });
+  $('find-next').addEventListener('click', () => runFind(1));
+  $('find-prev').addEventListener('click', () => runFind(-1));
+  $('find-close').addEventListener('click', closeFind);
+  findBtn.addEventListener('click', () => (findBar.hidden ? openFind() : closeFind()));
+
+  /* ============================================================
+     MERMAID RENDER PIPELINE
+     ============================================================ */
+  // Mermaid's API object, once its script has run. It shadows window.mermaid.
+  let mermaid = null;
+  let hasMermaid = false;
+  let mermaidLabel = '';        // the Mermaid version, for the status bar
+  let docKind = 'mermaid';      // what the last render took the document for: 'mermaid', 'drawio', 'plantuml' or 'dot'
+  // What the draw.io viewer said about the file when it last drew it, and the layers switched since.
+  const drawio = {
+    version: '',
+    pages: [],                  // { name }, in the order of the file
+    layers: [],                 // { id, name, visible } of the page shown
+    compressed: false,          // some page is stored packed, unreadable in the editor
+    layerChoices: new Map(),    // layer id -> shown, for layers the user switched on this page
+    shapes: []                  // { id, label } of the labelled shapes on the page shown, for the palette
+  };
+  const CANCELLED = Symbol('cancelled');
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+
+  const canvasEl = $('canvas');
+  const viewportEl = $('viewport');
+  const stageEl = $('stage');
+  const outEl = $('output');
+  const liveEl = $('live');
+  const problemEl = $('problem');
+  const emptyMsg = $('canvas-empty');
+  const errorMsg = $('canvas-error');
+  const typeChip = $('type-chip');
+
+  // Every mermaid call goes through one queue so configuration and render stay paired.
+  let queue = Promise.resolve();
+  function enqueue(job) {
+    const p = queue.then(job);
+    queue = p.catch(() => {});
+    return p;
+  }
+
+  let configKey = '';
+  function applyConfig(overrides) {
+    const cfg = Object.assign({
+      startOnLoad: false,
+      securityLevel: 'strict',
+      suppressErrorRendering: true,
+      theme: state.theme,
+      layout: state.engine,
+      fontFamily: '"Inter", "Segoe UI", system-ui, sans-serif'
+    }, overrides);
+    // Layered is what Mermaid uses unasked. Left unsaid, every kind of diagram keeps a default
+    // of its own (a mindmap lays out as a tree), so only another choice is sent.
+    if (cfg.layout === 'layered') delete cfg.layout;
+    const key = JSON.stringify(cfg);
+    if (key === configKey) return;
+    configKey = key;
+    if (mermaid.mermaidAPI && typeof mermaid.mermaidAPI.globalReset === 'function') mermaid.mermaidAPI.globalReset();
+    mermaid.initialize(cfg);
+  }
+
+  function cleanupRenderNodes(id) {
+    for (const prefix of ['d', 'i']) {
+      const node = document.getElementById(prefix + id);
+      if (node && node.parentNode === document.body) node.remove();
+    }
+  }
+
+  // A theme set in the diagram's own front matter or init directive wins over the picker.
+  function sourceTheme(src) {
+    const head = src.slice(0, 4000);
+    let m = null;
+    const fm = /^[ \t]*---[ \t]*\n([\s\S]*?)\n[ \t]*---[ \t]*(?:\n|$)/.exec(head);
+    if (fm) m = /^\s*theme\s*:\s*['"]?([\w-]+)/m.exec(fm[1]);
+    if (!m) {
+      const dir = /%%\{\s*init\s*:[\s\S]*?\}%%/.exec(head);
+      if (dir) m = /['"]?theme['"]?\s*:\s*['"]([\w-]+)['"]/.exec(dir[0]);
+    }
+    const theme = m && THEME_BY_ID.get(m[1]);
+    return theme ? theme.id : null;
+  }
+  // The canvas is as light or dark as the interface, with one exception: a Mermaid diagram that
+  // names its own theme is drawn in it whatever the mode, and needs the backdrop that theme is made for.
+  function effectiveBackdrop() {
+    const own = docIsMermaid() ? sourceTheme(code.value) : null;
+    return own ? themeMode(THEME_BY_ID.get(own)) : state.uiTheme;
+  }
+  function applyCanvasLook() {
+    canvasEl.dataset.backdrop = effectiveBackdrop();
+    canvasEl.dataset.grid = state.grid;
+  }
+
+  function describeError(err, src) {
+    const raw = String((err && (err.str || err.message)) || err || 'Unknown error').trim();
+
+    if ((err && err.name === 'UnknownDiagramError') || /^No diagram type detected/i.test(raw)) {
+      const kinds = lineKinds(src.split('\n'), src);
+      const idx = kinds.indexOf(2);
+      return {
+        title: 'Unknown diagram type',
+        line: idx === -1 ? null : idx + 1,
+        detail: 'The first line has to declare the diagram, for example:\n  flowchart LR\n  sequenceDiagram\n  classDiagram',
+        summary: 'Start with a diagram declaration such as “flowchart LR” or “sequenceDiagram”.'
+      };
+    }
+
+    // Mermaid counts the lines of its errors in the text as typed, front matter included.
+    const match = /\bline\s+(\d+)/i.exec(raw);
+    const hash = err && err.hash;
+    const line = match ? parseInt(match[1], 10) : null;
+    const detail = hash ? raw.replace(/^(?:Parse|Lexical) error on line \d+[.:]?[ \t]*\n?/i, '') : raw;
+    const isSyntax = !!match || !!hash;
+    return {
+      title: isSyntax ? 'Syntax error' : 'Can’t render this diagram',
+      line,
+      detail: detail.trimEnd() || raw,
+      summary: line ? `There is a syntax error on line ${line}. Fix it to see the preview.` : raw.split('\n')[0].slice(0, 220)
+    };
+  }
+
+  const diagram = { w: 0, h: 0 };   // natural size of the rendered SVG
+  let hasDiagram = false;           // a valid render of the current document is on screen
+  let renderSeq = 0;
+  let renderTimer = 0;
+  let busyTimer = 0;
+  let lastRenderMs = 0;
+
+  // The chip names what the editor holds; `kind` colours its dot by the engine that draws it.
+  function setChip(label, kind = 'none') {
+    typeChip.textContent = label;
+    typeChip.dataset.kind = kind;
+  }
+
+  // The pill on the canvas: whether the drawing matches the text.
+  function setLive(mode, text) {
+    liveEl.dataset.state = mode;
+    // Only a button when it can jump to the line of the error.
+    const jumps = mode === 'error' && !!errorLine;
+    liveEl.disabled = !jumps;
+    if (jumps) liveEl.dataset.tip = 'Go to the error';
+    else delete liveEl.dataset.tip;
+    $('live-text').textContent = text;
+  }
+
+  function setBusy(on) {
+    clearTimeout(busyTimer);
+    if (on) busyTimer = setTimeout(() => canvasEl.classList.add('is-busy'), 220);
+    else canvasEl.classList.remove('is-busy');
+  }
+
+  const EMPTY_TITLE = $('canvas-empty-title').textContent;
+  const EMPTY_TEXT = $('canvas-empty-text').textContent;
+
+  // `note`: why a draw.io page has nothing to show. Without it, the editor is empty.
+  function showEmpty(note) {
+    outEl.innerHTML = '';
+    hasDiagram = false;
+    diagram.w = diagram.h = 0;
+    errorLine = null;
+    markErrorRow();
+    setBusy(false);
+    canvasEl.classList.remove('is-stale');
+    $('canvas-empty-title').textContent = note ? 'Nothing on this page' : EMPTY_TITLE;
+    $('canvas-empty-text').textContent = note || EMPTY_TEXT;
+    $('empty-actions').hidden = !!note;
+    emptyMsg.hidden = false;
+    errorMsg.hidden = true;
+    problemEl.hidden = true;
+    setChip(note ? 'draw.io' : 'Empty', note ? 'drawio' : 'none');
+    placePick();
+    setLive('idle', note ? 'Empty page' : 'Waiting for input');
+    $('st-dims').textContent = '';
+    $('st-time').textContent = '';
+    updateExportMeta();
+  }
+
+  function showDiagram(result, elapsed) {
+    outEl.innerHTML = result.svg;
+    if (typeof result.bindFunctions === 'function') result.bindFunctions(outEl);
+    presentDiagram(diagramLabel(result.diagramType), elapsed, result.warnings);
+  }
+
+  // Sizes the drawing now in the canvas, whichever engine made it, and reports it. `who` is the
+  // engine that the warnings are from, when it isn't Mermaid.
+  function presentDiagram(chip, elapsed, warnings, who) {
+    const svg = outEl.querySelector('svg');
+    const vb = svg.viewBox && svg.viewBox.baseVal;
+    let w = vb && vb.width > 0 ? vb.width : 0;
+    let h = vb && vb.height > 0 ? vb.height : 0;
+    if (!w || !h) {
+      const box = svg.getBBox();
+      w = box.width || 600;
+      h = box.height || 400;
+    }
+    w = Math.ceil(w);
+    h = Math.ceil(h);
+    svg.style.maxWidth = 'none';
+    svg.style.width = w + 'px';
+    svg.style.height = h + 'px';
+    diagram.w = w;
+    diagram.h = h;
+    hasDiagram = true;
+    errorLine = null;
+    markErrorRow();
+
+    canvasEl.classList.remove('is-stale');
+    emptyMsg.hidden = true;
+    errorMsg.hidden = true;
+    setChip(chip, docKind);
+    showWarnings(warnings, who);
+    $('st-dims').textContent = `${w} × ${h} px`;
+    $('st-time').textContent = `Rendered in ${Math.max(1, Math.round(elapsed))} ms`;
+    updateExportMeta();
+    if (view.auto) fitView({ animate: false });
+    else applyView();
+    placePick();
+  }
+
+  // Mermaid renders anyway when it ignores or replaces part of a diagram, and says so in
+  // `warnings`. List them in the problem panel, in amber, so a dropped setting isn't silent.
+  function showWarnings(warnings, who) {
+    const msgs = [...new Set((warnings || []).map((w) => String((w && w.message) || w)))];
+    if (!msgs.length) {
+      problemEl.hidden = true;
+      setLive('ok', 'Live');
+      return;
+    }
+    const label = who || 'Mermaid';
+    const title = `${label}: ${msgs.length} warning${msgs.length === 1 ? '' : 's'}`;
+    const body = msgs.map((m) => '• ' + m).join('\n');
+    problemEl.classList.add('is-warn');
+    // Only touch the text when it changes: the panel is a live region.
+    if ($('problem-title').textContent !== title) $('problem-title').textContent = title;
+    if ($('problem-body').textContent !== body) $('problem-body').textContent = body;
+    $('problem-line').hidden = true;
+    problemEl.hidden = false;
+    setLive('ok', `Live · ${msgs.length} warning${msgs.length === 1 ? '' : 's'}`);
+  }
+
+  function showRenderError(err, src) {
+    showProblem(describeError(err, src));
+    try { setChip(diagramLabel(mermaid.detectType(src)), 'mermaid'); } catch (_) { setChip('Unknown', 'mermaid'); }
+  }
+
+  // `info`: { title, line, detail, summary }, as describeError and describeDrawioError give.
+  function showProblem(info) {
+    errorLine = info.line;
+    markErrorRow();
+    problemEl.classList.remove('is-warn');
+
+    $('problem-title').textContent = info.title;
+    $('problem-body').textContent = info.detail;
+    const lineBtn = $('problem-line');
+    lineBtn.hidden = !info.line;
+    lineBtn.textContent = `Line ${info.line}`;
+    problemEl.hidden = false;
+
+    emptyMsg.hidden = true;
+    $('st-time').textContent = '';
+    if (hasDiagram) {
+      // Keep the last good render visible so the canvas doesn't flash while typing.
+      canvasEl.classList.add('is-stale');
+      errorMsg.hidden = true;
+      setLive('error', `${info.title}${info.line ? ` on line ${info.line}` : ''} · showing the last valid drawing`);
+    } else {
+      outEl.innerHTML = '';
+      diagram.w = diagram.h = 0;
+      placePick();
+      canvasEl.classList.remove('is-stale');
+      setLive('error', info.line ? `Error on line ${info.line}` : 'Error');
+      errorMsg.hidden = false;
+      $('canvas-error-title').textContent = info.title;
+      $('canvas-error-text').textContent = info.summary;
+      const btn = $('canvas-error-btn');
+      btn.hidden = !info.line;
+      btn.textContent = `Go to line ${info.line}`;
+      $('st-dims').textContent = '';
+      updateExportMeta();
+    }
+  }
+
+  function updateEngineLabel() {
+    $('st-engine').textContent = docKind === 'drawio' ? (drawio.version ? 'draw.io ' + drawio.version : '')
+      : docKind === 'plantuml' ? (plantumlReady ? 'PlantUML ' + PLANTUML_VERSION : '')
+      : docKind === 'dot' ? (graphvizVersion ? 'Graphviz ' + graphvizVersion : '')
+      : mermaidLabel;
+  }
+
+  async function renderDiagram() {
+    clearTimeout(renderTimer);
+    const seq = ++renderSeq;
+    const src = code.value;
+    const kind = kindOf(src);
+    if (kind !== docKind) {
+      docKind = kind;
+      hasDiagram = false;   // never present the other kind's drawing as "the last valid one"
+      syncControls();
+      updateEngineLabel();
+    } else {
+      syncStyleButton();   // a theme or a layout that the source names shows on the button
+    }
+    applyCanvasLook();
+    if (kind === 'drawio') { await renderDrawio(seq, src); return; }
+    if (kind === 'plantuml') { await renderPlantuml(seq, src); return; }
+    if (kind === 'dot') { await renderDot(seq, src); return; }
+    if (!hasMermaid) {
+      if (mermaidFailure) showEngineMissing('Mermaid', MERMAID_FILE, mermaidFailure);
+      return;
+    }
+    if (!src.trim()) { showEmpty(); return; }
+
+    setLive('busy', 'Rendering…');
+    setBusy(true);
+    const id = 'ms-' + seq;
+    let result = null;
+    let failure = null;
+    let elapsed = 0;
+    try {
+      result = await enqueue(async () => {
+        if (seq !== renderSeq) throw CANCELLED;
+        applyConfig();
+        const t0 = performance.now();
+        try { return await mermaid.render(id, src); }
+        finally { elapsed = performance.now() - t0; }
+      });
+    } catch (err) {
+      failure = err;
+    }
+    cleanupRenderNodes(id);
+    if (failure === CANCELLED || seq !== renderSeq) return;
+    setBusy(false);
+    lastRenderMs = elapsed;
+    if (failure) showRenderError(failure, src);
+    else showDiagram(result, elapsed);
+  }
+
+  // Debounce scales with how expensive the diagram is, so heavy layouts don't thrash.
+  function scheduleRender() {
+    clearTimeout(renderTimer);
+    renderTimer = setTimeout(renderDiagram, clamp(lastRenderMs * 0.6, 120, 500));
+  }
+
+  /* ============================================================
+     PLANTUML — source drawn by PlantUML's own engine
+     ============================================================ */
+  let plantumlReady = false;               // the engine has loaded
+  let plantumlTurn = Promise.resolve();    // the engine draws one diagram at a time
+
+  // PlantUML answers a mistake with a picture of it: the line it is on, the source so far and,
+  // in red, what is wrong. This reads the picture back, or gives null for a drawing.
+  function plantumlProblem(markup) {
+    const where = /<text\b[^>]*>\[From [^<]*\(line (\d+)\) ?\]<\/text>/.exec(markup);
+    if (!where || !/<text\b[^>]*>PlantUML version /.test(markup)) return null;
+    const said = [...markup.matchAll(/<text\b[^>]*\bfill="#FF0000"[^>]*>([^<]*)<\/text>/g)].map((m) => plainLabel(m[1])).filter(Boolean);
+    return { line: Number(where[1]), message: said.join('\n') || 'PlantUML could not draw this diagram.' };
+  }
+
+  // The drawing that PlantUML or Graphviz made, as an element. The words in it are the file's, so
+  // nothing in it may run, and a link in it opens a tab of its own instead of replacing the editor.
+  function engineSvg(markup, who) {
+    const doc = new DOMParser().parseFromString(markup, 'image/svg+xml');
+    const svg = doc.documentElement;
+    if (!svg || svg.localName !== 'svg' || doc.getElementsByTagName('parsererror').length) throw new Error(`${who}’s drawing could not be read.`);
+    for (const el of svg.querySelectorAll('script, foreignObject')) el.remove();
+    for (const el of svg.querySelectorAll('*')) {
+      for (const attr of Array.from(el.attributes)) {
+        if (/^on/i.test(attr.name)) el.removeAttribute(attr.name);
+      }
+      if (el.localName !== 'a') continue;
+      const to = (el.getAttribute('href') || el.getAttribute('xlink:href') || '').trim();
+      if (/^(?:https?:|mailto:)/i.test(to)) {
+        el.setAttribute('target', '_blank');
+        el.setAttribute('rel', 'noopener noreferrer');
+      } else {
+        for (const name of ['href', 'xlink:href', 'target']) el.removeAttribute(name);
+      }
+    }
+    return document.importNode(svg, true);
+  }
+
+  // The themes PlantUML has, by name: none until its themes have loaded, which the first drawing
+  // sets off. A diagram names its theme in its source, so choosing one writes that line.
+  const plantumlThemes = () => Object.keys(window.PLANTUML_THEMES || {}).filter((name) => name !== '_none_').sort();
+  let plantumlThemesLoad = null;
+  // Resolves when the names of the themes are there: the page's copy of the engine's themes file.
+  function loadPlantumlThemes() {
+    if (window.PLANTUML_THEMES) return Promise.resolve();
+    if (!plantumlThemesLoad) {
+      const p = runEngineScript(PLANTUML_EXTRAS['themes.js']);
+      plantumlThemesLoad = p;
+      p.catch(() => { if (plantumlThemesLoad === p) plantumlThemesLoad = null; });   // the next asking may retry
+    }
+    return plantumlThemesLoad;
+  }
+  const plantumlTheme = (src) => (/^[ \t]*!theme[ \t]+([\w-]+)/m.exec(src) || [])[1] || null;
+  function setPlantumlTheme(name) {
+    const src = code.value;
+    const line = /^[ \t]*!theme[^\n]*\n?/m.exec(src);
+    const text = name ? `!theme ${name}\n` : '';
+    if (line) { edit(line.index, line.index + line[0].length, text); return; }
+    const start = /^[^\n]*@start[^\n]*\n/im.exec(src);
+    if (name && start) edit(start.index + start[0].length, start.index + start[0].length, text);
+  }
+
+  // Draws PlantUML source and resolves with the engine's SVG markup, in its turn. `stale` says
+  // that nobody is waiting for it any more, which is asked when its turn comes.
+  function drawPlantuml(render, src, dark, stale) {
+    const mine = plantumlTurn.then(() => new Promise((resolve, reject) => {
+      if (stale && stale()) { reject(CANCELLED); return; }
+      // The engine says "java.lang.RuntimeException: …": the words after it are the reason.
+      render(src.split('\n'), resolve, (message) => reject(new Error(String(message).replace(/^(?:[\w.$]+(?:Exception|Error): )+/, '') || 'PlantUML could not draw this diagram.')), { dark });
+    }));
+    plantumlTurn = mine.catch(() => {});
+    return mine;
+  }
+
+  async function renderPlantuml(seq, src) {
+    setLive('busy', plantumlReady ? 'Rendering…' : 'Loading PlantUML…');
+    setBusy(true);
+    let render;
+    try {
+      render = await loadPlantuml();
+    } catch (err) {
+      if (seq === renderSeq) showEngineMissing('PlantUML', PLANTUML_ENGINE, err);
+      return;
+    }
+    if (seq !== renderSeq) return;
+    plantumlReady = true;
+    updateEngineLabel();
+    let drawn = null;
+    let problem = null;
+    const t0 = performance.now();
+    try {
+      const markup = await drawPlantuml(render, src, state.uiTheme === 'dark', () => seq !== renderSeq);
+      problem = plantumlProblem(markup);
+      if (!problem) drawn = engineSvg(markup, 'PlantUML');
+    } catch (err) {
+      if (err === CANCELLED) return;
+      problem = { line: null, message: String((err && err.message) || err) };
+    }
+    const elapsed = performance.now() - t0;
+    if (seq !== renderSeq) return;
+    setBusy(false);
+    lastRenderMs = elapsed;
+    if (problem) {
+      const summary = problem.message.split('\n')[0].slice(0, 220);
+      showProblem({
+        title: problem.line ? 'PlantUML error' : 'Can’t draw this diagram', line: problem.line,
+        detail: problem.message + (problem.line ? `\n(line ${problem.line})` : ''),
+        summary: problem.line ? `${summary} Line ${problem.line} is where PlantUML stopped.` : summary
+      });
+      setChip('PlantUML', 'plantuml');
+      return;
+    }
+    outEl.replaceChildren(drawn);
+    presentDiagram('PlantUML', elapsed, null);
+    // The names of the themes, for the button on the drawing: fetched from the page once a diagram is up.
+    loadPlantumlThemes().catch(() => {});
+  }
+
+  /* ============================================================
+     GRAPHVIZ — graphs in DOT, drawn by Graphviz itself
+     ============================================================ */
+  let graphvizVersion = '';   // Graphviz's version, once it has loaded
+
+  // The layout a graph asks for by name (layout=neato). Graphviz then uses it, whatever is chosen here.
+  const dotLayout = (src) => (/\blayout\s*=\s*"?(\w+)/i.exec(src) || [])[1] || null;
+
+  // Graphviz draws in black Times on a white page unless the graph says otherwise. These stand in
+  // for its defaults: no page, so the graph sits on the canvas, a plain typeface, and in dark mode
+  // light ink. Whatever the graph names itself stays as it names it.
+  const DOT_INK = { line: '#c9cdd3', frame: '#9aa3af', text: '#e8eaed', dark: '#1b1f27' };
+  function dotLook(dark) {
+    const font = { fontname: 'Helvetica' };
+    if (!dark) return { graphAttributes: { ...font, bgcolor: 'transparent' }, nodeAttributes: font, edgeAttributes: font };
+    const ink = { ...font, color: DOT_INK.line, fontcolor: DOT_INK.text };
+    return {
+      graphAttributes: { ...font, bgcolor: 'transparent', color: DOT_INK.frame, fontcolor: DOT_INK.text },
+      nodeAttributes: ink,
+      edgeAttributes: ink
+    };
+  }
+
+  // How light a paint of a drawing is, from 0 to 255: null where it paints nothing. A gradient
+  // counts as its first colour, and what the browser can't read as black.
+  let paintProbe = null;
+  function paintLightness(svg, el) {
+    let paint = (el.getAttribute('fill') || '').trim();
+    if (!paint || /^(?:none|transparent)$/i.test(paint) || Number(el.getAttribute('fill-opacity') || 1) < 0.5) return null;
+    const ref = /^url\(#([^)]+)\)/.exec(paint);
+    if (ref) {
+      const stop = svg.querySelector(`[id="${ref[1].replace(/["\\]/g, '')}"] stop`);
+      paint = stop ? (/stop-color:\s*([^;]+)/.exec(stop.getAttribute('style') || '') || [])[1] || stop.getAttribute('stop-color') || '' : '';
+    }
+    paintProbe = paintProbe || document.createElement('canvas').getContext('2d');
+    paintProbe.fillStyle = '#000000';
+    paintProbe.fillStyle = paint;
+    const read = paintProbe.fillStyle;
+    const [r, g, b] = read[0] === '#' ? read.match(/[\da-f]{2}/gi).map((part) => parseInt(part, 16)) : read.match(/[\d.]+/g).map(Number);
+    return 0.299 * r + 0.587 * g + 0.114 * b;
+  }
+
+  // The light ink of dark mode is right on the canvas and wrong on a light fill that the graph
+  // gave a node, a cluster or a cell of a table: there it turns dark. The drawing is read in the
+  // order it is painted, so what lies under each mark is the last thing that was filled there.
+  function settleDotInk(svg) {
+    const inks = new Set([DOT_INK.line, DOT_INK.frame, DOT_INK.text]);
+    const numbers = (text) => (String(text || '').match(/-?(?:\d+\.?\d*|\.\d+)(?:e-?\d+)?/gi) || []).map(Number);
+    // The box around a mark, from its own numbers: Graphviz writes them all in the graph's units.
+    const boxOf = (el) => {
+      if (el.localName === 'ellipse') {
+        const [cx, cy, rx, ry] = ['cx', 'cy', 'rx', 'ry'].map((name) => Number(el.getAttribute(name)));
+        return [cx - rx, cy - ry, cx + rx, cy + ry];
+      }
+      if (el.localName === 'text') {
+        const [x, y] = [Number(el.getAttribute('x')), Number(el.getAttribute('y'))];
+        return [x, y, x, y];
+      }
+      const at = numbers(el.getAttribute(el.localName === 'path' ? 'd' : 'points'));
+      const box = [Infinity, Infinity, -Infinity, -Infinity];
+      for (let i = 0; i + 1 < at.length; i += 2) {
+        box[0] = Math.min(box[0], at[i]); box[1] = Math.min(box[1], at[i + 1]);
+        box[2] = Math.max(box[2], at[i]); box[3] = Math.max(box[3], at[i + 1]);
+      }
+      return box;
+    };
+    const filled = [];   // what has been filled so far: its box, and whether it is light
+    for (const el of svg.querySelectorAll('polygon, polyline, ellipse, path, text')) {
+      if (el.closest('defs, clipPath')) continue;
+      const box = boxOf(el);
+      const x = (box[0] + box[2]) / 2;
+      const y = (box[1] + box[3]) / 2;
+      let onLight = false;
+      for (let i = filled.length - 1; i >= 0; i--) {
+        const under = filled[i].box;
+        if (x >= under[0] && x <= under[2] && y >= under[1] && y <= under[3]) { onLight = filled[i].light; break; }
+      }
+      if (onLight) {
+        for (const name of ['fill', 'stroke']) if (inks.has(el.getAttribute(name))) el.setAttribute(name, DOT_INK.dark);
+      }
+      // The head of an arrow is filled too, but nothing is written on it.
+      if (el.localName === 'text' || el.closest('g.edge')) continue;
+      const lightness = paintLightness(svg, el);
+      if (lightness != null) filled.push({ box, light: lightness >= 140 });
+    }
+  }
+
+  // Lays a graph out and draws it: { svg, warnings } or { problem }, where `problem` is as
+  // showProblem takes it. `viz` is Viz.js's Graphviz, which works at once, on this thread.
+  function drawDot(viz, src, engine, dark) {
+    const run = (look) => {
+      try {
+        return viz.render(src, { format: 'svg', engine, ...look });
+      } catch (err) {
+        return { status: 'failure', errors: [{ level: 'error', message: String((err && err.message) || err) }] };
+      }
+    };
+    let made = run(dotLook(dark));
+    let svg = made.status === 'success' && made.output ? engineSvg(made.output, 'Graphviz') : null;
+    if (svg && dark) {
+      // A graph that paints a page of its own (bgcolor) was made for dark ink on it, or brings
+      // its own colours: it is drawn as in light mode.
+      const page = svg.querySelector('g.graph > polygon');
+      if (page && paintLightness(svg, page) != null) {
+        made = run(dotLook(false));
+        svg = made.status === 'success' && made.output ? engineSvg(made.output, 'Graphviz') : null;
+      } else {
+        settleDotInk(svg);
+      }
+    }
+    const said = (made.errors || []).map((e) => String((e && e.message) || e).trim()).filter(Boolean);
+    if (svg) return { svg, warnings: said };
+    const where = /\bline (\d+)\b/.exec(said.join('\n'));
+    const line = where ? Number(where[1]) : null;
+    const first = said[0] || 'Graphviz could not draw this graph.';
+    return {
+      problem: {
+        title: line ? 'Graphviz error' : 'Can’t draw this graph', line,
+        detail: said.join('\n') || first,
+        summary: first.charAt(0).toUpperCase() + first.slice(1, 220)
+      }
+    };
+  }
+
+  async function renderDot(seq, src) {
+    setLive('busy', graphvizVersion ? 'Rendering…' : 'Loading Graphviz…');
+    setBusy(true);
+    let viz;
+    try {
+      viz = await loadGraphviz();
+    } catch (err) {
+      if (seq === renderSeq) showEngineMissing('Graphviz', GRAPHVIZ_FILE, err);
+      return;
+    }
+    if (seq !== renderSeq) return;
+    graphvizVersion = String(window.Viz.graphvizVersion || '');
+    updateEngineLabel();
+    const t0 = performance.now();
+    let made;
+    try {
+      made = drawDot(viz, src, state.graphvizEngine, state.uiTheme === 'dark');
+    } catch (err) {
+      made = { problem: { title: 'Can’t draw this graph', line: null, detail: String((err && err.message) || err), summary: String((err && err.message) || err).slice(0, 220) } };
+    }
+    const elapsed = performance.now() - t0;
+    setBusy(false);
+    lastRenderMs = elapsed;
+    if (made.problem) {
+      showProblem(made.problem);
+      setChip('Graphviz', 'dot');
+      return;
+    }
+    outEl.replaceChildren(made.svg);
+    presentDiagram('Graphviz', elapsed, made.warnings, 'Graphviz');
+  }
+
+  /* ============================================================
+     DRAW.IO — files drawn by draw.io's own viewer
+     ============================================================ */
+  const DRAWIO_BORDER = 8;
+  const DRAWIO_BLANK = '<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/></root></mxGraphModel>';
+  const parseXml = (text) => new DOMParser().parseFromString(text, 'text/xml');
+
+  // Returns the root element of a draw.io file. An error for broken XML carries `line`.
+  function parseDrawio(src) {
+    // The editor may start with blank lines; XML that opens with a declaration may not.
+    const lead = src.length - src.trimStart().length;
+    const doc = parseXml(src.slice(lead));
+    const bad = doc.getElementsByTagName('parsererror')[0];
+    if (bad) {
+      // Chromium and Safari say "error on line 3 at column 9: …", in a box of its own between two
+      // headings; Firefox "…\nLine Number 3, Column 9:".
+      const text = (bad.querySelector('div') || bad).textContent || '';
+      const m = /error on line (\d+) at column (\d+):\s*([^\n]*)/.exec(text);
+      const f = m ? null : /^(?:XML Parsing Error:\s*)?([^\n]*)[\s\S]*?Line Number (\d+), Column (\d+)/.exec(text);
+      const err = new Error((m ? m[3] : f ? f[1] : '').trim() || 'This is not well-formed XML');
+      const line = m ? Number(m[1]) : f ? Number(f[2]) : null;
+      err.xml = true;
+      err.line = line == null ? null : line + src.slice(0, lead).split('\n').length - 1;
+      err.column = m ? Number(m[2]) : f ? Number(f[3]) : null;
+      throw err;
+    }
+    const root = doc.documentElement;
+    const fail = (message) => { throw Object.assign(new Error(message), { notDiagram: true }); };
+    if (root.nodeName === 'mxfile') {
+      if (!root.getElementsByTagName('diagram').length) fail('This file has no pages. An <mxfile> holds one <diagram> for each page.');
+    } else if (root.nodeName === 'svg') {
+      if (!root.getAttribute('content')) fail('This SVG has no draw.io diagram stored in it.');
+    } else if (root.nodeName !== 'mxGraphModel') {
+      fail(`A draw.io file starts with <mxfile> or <mxGraphModel>. This one starts with <${root.nodeName}>.`);
+    }
+    return root;
+  }
+
+  // A label as plain text: draw.io keeps labels as HTML.
+  const LABEL_ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+  function plainLabel(html) {
+    return String(html == null ? '' : html)
+      .replace(/<[^>]*>/g, ' ')
+      .replace(/&(#x[\da-f]+|#\d+|[a-z]+);/gi, (all, name) => {
+        if (name[0] !== '#') return LABEL_ENTITIES[name.toLowerCase()] || all;
+        const code = name[1] === 'x' || name[1] === 'X' ? parseInt(name.slice(2), 16) : parseInt(name.slice(1), 10);
+        return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : all;
+      })
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function describeDrawioError(err) {
+    const raw = String((err && err.message) || err || 'Unknown error').trim();
+    if (err && err.xml) {
+      return {
+        title: 'XML error',
+        line: err.line,
+        detail: raw + (err.line && err.column ? `\n(line ${err.line}, column ${err.column})` : ''),
+        summary: err.line ? `The XML has an error on line ${err.line}. Fix it to see the preview.` : raw.slice(0, 220)
+      };
+    }
+    if (err && err.notDiagram) return { title: 'Not a draw.io diagram', line: null, detail: raw, summary: raw };
+    return { title: 'Can’t draw this diagram', line: null, detail: raw, summary: raw.split('\n')[0].slice(0, 220) };
+  }
+
+  // One viewer draws every diagram, off screen: a new one each time would leave its listeners behind.
+  let drawioViewer = null;
+  function drawioGraph(root, page) {
+    if (!drawioViewer) {
+      const host = document.createElement('div');
+      host.setAttribute('aria-hidden', 'true');
+      host.style.cssText = 'position:fixed;left:-100000px;top:0;visibility:hidden;pointer-events:none';
+      document.body.appendChild(host);
+      drawioViewer = new window.GraphViewer(host, parseXml(DRAWIO_BLANK).documentElement, {
+        nav: false, resize: false, lightbox: false, 'check-visible-state': false
+      });
+    }
+    drawioViewer.currentPage = page;
+    drawioViewer.setXmlNode(root);
+    return drawioViewer.graph;
+  }
+
+  // Shows and hides the layers that the user switched (`choices`: layer id -> shown), and returns
+  // the layers of the page.
+  function shownLayers(model, choices) {
+    const cells = model.getChildCells(model.getRoot());
+    if (choices && choices.size) {
+      model.beginUpdate();
+      try {
+        for (const cell of cells) if (choices.has(cell.getId())) model.setVisible(cell, choices.get(cell.getId()));
+      } finally {
+        model.endUpdate();
+      }
+    }
+    return cells;
+  }
+
+  // Draws one page and returns { svg, pages, page, layers, empty, shapes }; `svg` is null for a page
+  // with nothing to show. `scheme` is 'light' or 'dark'; `choices` maps the layers the user
+  // switched to shown or hidden. Throws what the XML parser or the viewer reports.
+  function drawDrawio(src, page, scheme, choices, wantShapes) {
+    const graph = drawioGraph(parseDrawio(src), page);
+    const model = graph.getModel();
+    const pages = Array.from(drawioViewer.diagrams || [], (d, i) => ({
+      name: d.getAttribute('name') || `Page-${i + 1}`
+    }));
+    const cells = shownLayers(model, choices);
+    const layers = cells.map((cell, i) => ({
+      id: cell.getId(), name: graph.convertValueToString(cell) || (i ? `Layer ${i}` : 'Background'), visible: model.isVisible(cell)
+    }));
+    const adaptive = graph.getAdaptiveColors() !== 'none';   // false: the file fixes its colours
+    const bounds = graph.getGraphBounds();
+    const empty = !bounds || bounds.width < 1 || bounds.height < 1;
+    let svg = null;
+    if (!empty) {
+      // The file's own page colour, if it has one. A file with fixed colours is made for a light
+      // page: in dark mode it gets a white one, as in draw.io's viewer.
+      const own = graph.background && graph.background !== 'none' ? graph.background : null;
+      const paper = own || (!adaptive && scheme === 'dark' ? '#ffffff' : null);
+      const made = graph.getSvg(paper, 1, DRAWIO_BORDER, false, null, true, true, null, '_blank', graph.shadowVisible, null, scheme);
+      if (graph.shadowVisible) graph.addSvgShadow(made);
+      svg = document.importNode(made, true);
+    }
+    const shapes = [];
+    if (wantShapes) {
+      for (const cell of Object.values(model.cells || {})) {
+        if (shapes.length >= 1500) break;
+        if (!model.isVertex(cell) && !model.isEdge(cell)) continue;
+        const label = plainLabel(graph.convertValueToString(cell));
+        if (label) shapes.push({ id: cell.getId(), label });
+      }
+    }
+    return { svg, pages, page: Math.max(0, drawioViewer.getShownPage()), layers, empty, shapes };
+  }
+
+  async function renderDrawio(seq, src) {
+    setLive('busy', drawio.version ? 'Rendering…' : 'Loading draw.io…');
+    setBusy(true);
+    try {
+      await loadDrawio();
+    } catch (err) {
+      if (seq === renderSeq) showEngineMissing('The draw.io viewer', DRAWIO_FILES[0], err);
+      return;
+    }
+    if (seq !== renderSeq) return;
+    updateEngineLabel();
+    let drawn = null;
+    let failure = null;
+    const t0 = performance.now();
+    try {
+      drawn = drawDrawio(src, state.drawioPage, state.uiTheme, drawio.layerChoices, true);
+    } catch (err) {
+      failure = err;
+    }
+    const elapsed = performance.now() - t0;
+    setBusy(false);
+    lastRenderMs = elapsed;
+    // A page stored packed is one line of letters and digits: the editor offers to unpack it.
+    drawio.compressed = /<diagram\b[^>]*>\s*[^<\s]/.test(src);
+    if (failure) {
+      showProblem(describeDrawioError(failure));
+      setChip(failure.xml ? 'XML' : 'draw.io', 'drawio');
+      syncDrawioControls();
+      return;
+    }
+    drawio.pages = drawn.pages;
+    drawio.shapes = drawn.shapes;
+    drawio.layers = drawn.layers;
+    if (drawn.page !== state.drawioPage) { state.drawioPage = drawn.page; persist(); }
+    applyCanvasLook();
+    syncDrawioControls();
+    if (drawn.empty) {
+      const page = drawn.pages[drawn.page];
+      const name = page ? `“${page.name}”` : 'This page';
+      showEmpty(drawn.layers.some((l) => !l.visible) ? `${name} has nothing on the layers that are shown.` : `${name} has no shapes yet.`);
+      return;
+    }
+    outEl.replaceChildren(drawn.svg);
+    presentDiagram('draw.io', elapsed, null);
+  }
+
+  // Shows another page of the file. Chosen on the canvas (`reveal`), its XML comes into view in
+  // the editor too; chosen by moving the caret there, the editor stays as it is.
+  function setDrawioPage(index, reveal = true) {
+    const count = drawio.pages.length;
+    if (docKind !== 'drawio' || count < 2) return Promise.resolve();
+    state.drawioPage = ((index % count) + count) % count;
+    drawio.layerChoices.clear();
+    hasDiagram = false;
+    view.auto = true;
+    view.cap = 1;
+    persist();
+    syncDrawioControls();
+    if (reveal) showOffset(drawioPageRange(code.value)[0]);
+    return renderDiagram();
+  }
+
+  // Unpacks the pages that are stored compressed and indents the XML, so it can be read and edited.
+  async function expandDrawio() {
+    if (!docIsDrawio()) { toast('This works on a draw.io file', 'info'); return; }
+    try {
+      const { Editor, mxUtils } = await loadDrawio();
+      let root = parseDrawio(code.value);
+      if (root.nodeName === 'svg') root = Editor.extractGraphModel(root, true);
+      for (const page of Array.from(root.getElementsByTagName('diagram'))) {
+        const model = Editor.parseDiagramNode(page);
+        if (!model) continue;
+        page.textContent = '';
+        page.appendChild(root.ownerDocument.importNode(model, true));
+      }
+      const text = mxUtils.getPrettyXml(root).trimEnd() + '\n';
+      if (text === code.value) { toast('The XML is already expanded', 'info'); return; }
+      edit(0, code.value.length, text, 0);
+      edScroll.scrollTop = 0;
+      toast('Expanded the XML');
+    } catch (err) {
+      toast(describeDrawioError(err).summary, 'error');
+    }
+  }
+
+  /* Mermaid to draw.io. draw.io reads Mermaid itself: the converter behind its Insert > Mermaid
+     dialog lays the diagram out again and writes it as draw.io shapes. The layout and the looks
+     are draw.io's own: close to Mermaid's, not the same. */
+
+  // What the converter is told about looks and layout. A theme, font or layout that the diagram's
+  // own source sets wins over this, as it does in Mermaid. The converter has a Mermaid of its
+  // own inside, older than the editor's: it lays out with dagre or with ELK, which the editor's
+  // Mermaid no longer has, so `layout` is one of those two, chosen with the command.
+  function drawioMermaidConfig(layout) {
+    // A draw.io page is light, and the viewer darkens it by itself: so the light theme of the two.
+    // `classic` is the editor's Mermaid's name for the design that the converter's calls `default`.
+    const theme = state.themes.light === 'classic' ? 'default' : state.themes.light;
+    return {
+      theme,
+      // The Redux themes would otherwise name a font that the browser fetches from Google Fonts.
+      themeVariables: { fontFamily: 'Helvetica' },
+      // Left unsaid, the converter would pick ELK for some kinds of diagram by itself.
+      layout: layout === 'elk' ? 'elk' : 'dagre'
+    };
+  }
+
+  // The draw.io file for a Mermaid diagram, as text. Throws what the converter reports.
+  function mermaidAsDrawio(converter, mxUtils, src, layout) {
+    const version = converter.DEFAULTS_VERSION == null ? null : { version: converter.DEFAULTS_VERSION };
+    const config = drawioMermaidConfig(layout);
+    // The three settings draw.io adds itself before it converts (EditorUi.getMermaidConfig).
+    const model = converter.parseText(src, { ...config, securityLevel: 'strict', startOnLoad: false, maxTextSize: 900000 }, version);
+    if (model == null) throw new Error('draw.io can’t convert this kind of diagram.');
+    if (!/\s(?:vertex|edge)="1"/.test(model)) throw new Error('Nothing to draw: the diagram is empty, or draw.io did not recognise its statements.');
+    // As draw.io does: the shapes go into one group that keeps the Mermaid source and these
+    // settings, so draw.io can open the group as Mermaid again and regenerate the shapes.
+    const root = mxUtils.parseXml(converter.wrapGroup(model, src, config, { normalize: true, ...version })).documentElement;
+    const doc = root.ownerDocument;
+    const file = doc.createElement('mxfile');
+    file.setAttribute('host', 'allograph');
+    const page = doc.createElement('diagram');
+    page.setAttribute('id', 'page-1');
+    page.setAttribute('name', 'Page-1');
+    // Mermaid's accTitle and accDescr are the page's alternative text in draw.io.
+    const alt = ['accTitle', 'accDescr'].map((name) => (root.getAttribute(name) || '').trim()).filter(Boolean).join('\n');
+    root.removeAttribute('accTitle');
+    root.removeAttribute('accDescr');
+    if (alt) page.setAttribute('alt', alt);
+    page.appendChild(root);
+    file.appendChild(page);
+    return mxUtils.getPrettyXml(file).trimEnd() + '\n';
+  }
+
+  // Opens the Mermaid diagram in the editor as a draw.io file: a new document, not saved yet.
+  // `layout` is what lays the shapes out: 'dagre', or 'elk'.
+  async function convertToDrawio(layout) {
+    if (!docIsMermaid()) { toast(docIsDrawio() ? 'This is already a draw.io file' : 'Only a Mermaid diagram converts to draw.io', 'info'); return; }
+    const src = code.value;
+    if (!src.trim()) { toast('There is no diagram to convert', 'info'); return; }
+    if (!(await confirmDiscard('Converting it to draw.io'))) return;
+    let text = null;
+    setBusy(true);
+    try {
+      const converter = await loadDrawioMermaid();
+      text = mermaidAsDrawio(converter, window.mxUtils, src, layout);
+    } catch (err) {
+      const reason = String((err && err.message) || err || 'Unknown error').split('\n')[0].slice(0, 220);
+      toast(drawioMermaidLoad ? `Couldn’t convert to draw.io: ${reason}` : `draw.io’s converter could not be loaded (${reason})`, 'error');
+    }
+    setBusy(false);
+    if (text === null || code.value !== src) return;   // the text changed while the converter loaded
+    const name = baseName(state.fileName) + '.drawio';
+    loadDocument(text, name, null, false);
+    code.focus({ preventScroll: true });
+    toast(`Converted to ${name}`);
+  }
+
+  /* draw.io to Mermaid. Neither project converts in this direction, so this is the editor's own
+     work. A page becomes a Mermaid flowchart: shapes are nodes, containers are subgraphs and
+     connectors are links. Mermaid lays the diagram out again, so positions, sizes and pictures
+     are not carried over. Shapes that draw.io made from Mermaid are the exception: the file
+     keeps their Mermaid source, and that source is the result. */
+
+  // A draw.io style ("ellipse;whiteSpace=wrap;html=1;") as a map. A name that stands alone, such
+  // as "ellipse", is a key whose value is true.
+  function drawioStyle(text) {
+    const style = Object.create(null);
+    for (const part of String(text || '').split(';')) {
+      const at = part.indexOf('=');
+      if (at > 0) style[part.slice(0, at).trim()] = part.slice(at + 1).trim();
+      else if (part.trim()) style[part.trim()] = true;
+    }
+    return style;
+  }
+
+  // A label as lines of plain text. draw.io keeps a label as HTML when its shape says html=1.
+  function labelLines(value, html) {
+    const text = String(value == null ? '' : value);
+    const parts = html ? text.split(/<br\s*\/?>|<\/(?:div|p|li|h[1-6]|tr|pre)\s*>/i) : text.split('\n');
+    return parts.map((part) => (html ? plainLabel(part) : part.replace(/\s+/g, ' ').trim())).filter(Boolean);
+  }
+
+  // Lines of text for a quoted Mermaid label. Mermaid writes special characters as #name; codes.
+  const mermaidText = (lines) => lines.map((line) => line
+    .replace(/#(?=\w+;)/g, '#35;')
+    .replace(/"/g, '#quot;').replace(/</g, '#lt;').replace(/>/g, '#gt;')).join('<br/>');
+
+  // A name for a node, from its label where that gives one ("API gateway" is APIGateway), or
+  // else n1, n2 and so on. `taken` holds the names in use, in lower case. Mermaid's own words,
+  // such as end and class, are in lower case: a name made here starts with a capital, or is n1.
+  function mermaidId(lines, taken) {
+    const words = (lines[0] || '').normalize('NFKD').match(/[A-Za-z0-9]+/g) || [];
+    const base = words.slice(0, 4).map((w) => w[0].toUpperCase() + w.slice(1)).join('').slice(0, 28);
+    const named = /^[A-Za-z]/.test(base);
+    let id = named ? base : 'n1';
+    for (let n = 2; taken.has(id.toLowerCase()); n++) id = (named ? base : 'n') + n;
+    taken.add(id.toLowerCase());
+    return id;
+  }
+
+  // The brackets that give a Mermaid node the outline nearest to a draw.io shape.
+  function mermaidShape(style, box) {
+    const shape = String(style.shape || '');
+    const kind = shape.split('.').pop();
+    const is = (...names) => names.some((name) => style[name] === true || shape === name);
+    if (is('rhombus') || kind === 'decision') return ['{', '}'];
+    if (is('doubleEllipse')) return ['(((', ')))'];
+    if (is('ellipse') || /^(?:on-page_reference|start_2)$/.test(kind)) {
+      return Math.abs(box.w - box.h) <= Math.max(box.w, box.h) * 0.15 ? ['((', '))'] : ['([', '])'];
+    }
+    if (is('cylinder', 'cylinder2', 'cylinder3', 'datastore') || /^(?:database|direct_data|stored_data)$/.test(kind)) return ['[(', ')]'];
+    if (is('hexagon') || kind === 'preparation') return ['{{', '}}'];
+    if (is('parallelogram') || /^(?:data|io)$/.test(kind)) return ['[/', '/]'];
+    if (is('trapezoid') || kind === 'manual_operation') return ['[/', '\\]'];
+    if (is('process') || kind === 'predefined_process') return ['[[', ']]'];
+    if (/^(?:terminator|start_1)$/.test(kind)) return ['([', '])'];
+    if (style.rounded === '1') return Number(style.arcSize) >= 40 ? ['([', '])'] : ['(', ')'];
+    return ['[', ']'];
+  }
+
+  // The end of a connector as Mermaid draws one: '>' an arrow, 'o' a circle, 'x' a cross, '' none.
+  function mermaidLinkEnd(arrow, fallback) {
+    const name = arrow === undefined ? fallback : String(arrow);
+    if (!name || name === 'none' || /^(?:ER|dash$|baseDash$|halfCircle$)/.test(name)) return '';
+    if (/^(?:oval|circle|circlePlus)$/.test(name)) return 'o';
+    return name === 'cross' ? 'x' : '>';
+  }
+
+  // A draw.io colour as Mermaid takes one, or null: "#DAE8FC", or the light one of light-dark().
+  function drawioColour(value) {
+    const pair = /^light-dark\(\s*([^,]+),/i.exec(String(value || ''));
+    const text = String(pair ? pair[1] : value || '').trim();
+    return /^#(?:[\da-f]{3}|[\da-f]{6})$/i.test(text) ? text.toLowerCase() : null;
+  }
+
+  // The colours a shape sets itself, as the styles of a Mermaid class; '' when it sets none.
+  function mermaidPaint(style, group) {
+    // A swimlane's fill and font colour are those of its title bar, not of its body.
+    const lane = style.swimlane === true;
+    const fillKey = lane ? 'swimlaneFillColor' : 'fillColor';
+    const bare = style.text === true || (style[fillKey] === 'none' && style.strokeColor === 'none');
+    const fill = drawioColour(style[fillKey]);
+    const stroke = drawioColour(style.strokeColor);
+    // Mermaid's text follows the theme, so a fill gets a text colour that can be read on it: the
+    // shape's own, or else black or white. Without a fill, the theme's text colour is the one
+    // that can be read.
+    const dark = (hex) => {
+      const [r, g, b] = (hex.length === 4 ? hex.replace(/[\da-f]/g, '$&$&') : hex).match(/[\da-f]{2}/g).map((part) => parseInt(part, 16));
+      return 0.299 * r + 0.587 * g + 0.114 * b < 140;
+    };
+    const font = fill ? (lane ? null : drawioColour(style.fontColor)) || (dark(fill) ? '#ffffff' : '#000000') : null;
+    const paint = [];
+    if (bare && !group) paint.push('fill:none', 'stroke:none');
+    else {
+      if (fill) paint.push(`fill:${fill}`);
+      if (stroke) paint.push(`stroke:${stroke}`);
+    }
+    if (font) paint.push(`color:${font}`);
+    return paint.join(',');
+  }
+
+  // The Mermaid source that draw.io keeps with the shapes it made from it, or null.
+  function keptMermaid(model, cell) {
+    const value = model.getValue(cell);
+    const data = value && value.nodeType === 1 ? value.getAttribute('mermaidData') : null;
+    if (!data) return null;
+    try {
+      const kept = JSON.parse(data);
+      const source = typeof kept === 'string' ? kept : kept && kept.data;
+      return typeof source === 'string' && source.trim() ? source : null;
+    } catch (err) {
+      return null;
+    }
+  }
+
+  // The page that `graph` holds, as Mermaid: { text, kept, left }. `kept`: the text is the Mermaid
+  // source stored in the file. `left`: the connectors that could not be written. Throws for a
+  // page with nothing to convert.
+  function drawioAsMermaid(graph) {
+    const model = graph.getModel();
+    const childrenOf = (cell) => Array.from({ length: model.getChildCount(cell) }, (all, i) => model.getChildAt(cell, i))
+      .filter((child) => model.isVisible(child));
+    const top = childrenOf(model.getRoot()).flatMap(childrenOf);
+    if (top.length === 1) {
+      const kept = keptMermaid(model, top[0]);
+      if (kept) return { text: kept.replace(/\r\n?/g, '\n').trimEnd() + '\n', kept: true, left: 0 };
+    }
+    // The label as the viewer shows it: with its placeholders filled in, and none where it is hidden.
+    const labelOf = (cell, style) => labelLines(graph.getLabel(cell), style.html === '1');
+
+    // Every shape, in the tree the file has them in.
+    const items = new Map();
+    const roots = [];
+    const connectors = [];
+    const read = (parent, up, left, topEdge) => {
+      for (const cell of childrenOf(parent)) {
+        if (model.isEdge(cell)) { connectors.push(cell); continue; }
+        const geo = model.isVertex(cell) ? model.getGeometry(cell) : null;
+        if (!geo || geo.relative) continue;   // a label or a port, which goes with its parent
+        const style = drawioStyle(model.getStyle(cell));
+        const box = { x: left + geo.x, y: topEdge + geo.y, w: geo.width, h: geo.height };
+        const item = { cell, style, box, up, kids: [], lines: labelOf(cell, style), pack: null };
+        items.set(cell, item);
+        (up ? up.kids : roots).push(item);
+        read(cell, item, box.x, box.y);
+      }
+    };
+    for (const layer of childrenOf(model.getRoot())) read(layer, null, 0, 0);
+
+    // A list or a class (a stack of rows) and a table (rows of cells) is one thing with lines of
+    // text, not a group of shapes: it becomes one node. Not so when the rows or the cells hold
+    // shapes, as the lanes of a pool do. `pack`: the node that a row is part of.
+    const byRow = (a, b) => a.box.y - b.box.y || a.box.x - b.box.x;
+    const textOf = (item) => [...item.lines, ...item.kids.slice().sort(byRow).flatMap(textOf)];
+    const depth = (item) => item.kids.reduce((most, kid) => Math.max(most, 1 + depth(kid)), 0);
+    const pack = (item) => {
+      const table = item.style.shape === 'table' || item.style.childLayout === 'tableLayout';
+      const levels = table ? 2 : item.style.childLayout === 'stackLayout' ? 1 : 0;
+      if (!item.kids.length || depth(item) > levels) { item.kids.forEach(pack); return; }
+      const mark = (kid) => { kid.pack = item; kid.kids.forEach(mark); };
+      item.kids.forEach(mark);
+      // A row with cells, as a table has, is one line.
+      const rows = item.kids.slice().sort(byRow).flatMap((kid) => (kid.kids.length ? [textOf(kid).join(' ')] : kid.lines)).filter(Boolean);
+      item.lines = [...item.lines, ...rows.slice(0, 24), ...(rows.length > 24 ? ['…'] : [])];
+      item.kids = [];
+    };
+    roots.forEach(pack);
+
+    // The shape that a connector's end stands for in Mermaid: the nearest one that is written.
+    const standIn = (cell) => {
+      if (!cell || !model.isVertex(cell)) return null;
+      for (let at = cell; at; at = model.getParent(at)) {
+        const item = items.get(at);
+        if (item) return item.pack || item;
+      }
+      return null;
+    };
+    const within = (item, group) => { for (let at = item.up; at; at = at.up) if (at === group) return true; return false; };
+    const links = [];
+    let left = 0;
+    for (const cell of connectors) {
+      let from = standIn(model.getTerminal(cell, true));
+      let to = standIn(model.getTerminal(cell, false));
+      // Mermaid cannot join a group to itself or to what is inside it.
+      if (!from || !to || within(from, to) || within(to, from) || (from === to && from.kids.length)) { left++; continue; }
+      const style = drawioStyle(model.getStyle(cell));
+      let start = mermaidLinkEnd(style.startArrow, 'none');
+      let end = mermaidLinkEnd(style.endArrow, 'classic');
+      if (start && !end) { [from, to] = [to, from]; [start, end] = ['', start]; }   // written the way it points
+      const geo = model.getGeometry(cell);
+      const texts = [{ at: (geo && geo.x) || 0, lines: labelOf(cell, style) }];
+      for (const kid of childrenOf(cell)) {
+        if (!model.isVertex(kid)) continue;
+        const place = model.getGeometry(kid);
+        texts.push({ at: (place && place.x) || 0, lines: labelOf(kid, drawioStyle(model.getStyle(kid))) });
+      }
+      const label = texts.sort((a, b) => a.at - b.at).map((text) => mermaidText(text.lines)).filter(Boolean).join(' ');
+      const open = start === '>' ? '<' : start;
+      const line = style.dashed === '1' ? `${open}-.-${end}`
+        : Number(style.strokeWidth) >= 3 || style.shape === 'flexArrow' ? `${open}==${end || '='}`
+        : `${open}--${end || '-'}`;
+      from.linked = to.linked = true;
+      links.push({ from, to, line, label });
+    }
+
+    // What is written: a shape with a label or a connector, and a group that holds one.
+    const stencil = (style) => {
+      const name = String(style.resIcon || style.prIcon || style.shape || '');
+      return /^mxgraph\./.test(name) ? name.split('.').pop().replace(/[_-]+/g, ' ').trim() : '';
+    };
+    const keep = (item) => {
+      item.kids = item.kids.filter(keep);
+      if (!item.kids.length && !item.lines.length && item.linked) item.lines = [stencil(item.style)].filter(Boolean);
+      return item.kids.length > 0 || item.lines.length > 0 || !!item.linked;
+    };
+    const shown = roots.filter(keep);
+    if (!shown.length) throw new Error('This page has no shapes with a label or a connector.');
+
+    // The way the diagram runs: the way most of its connectors lead.
+    const run = { right: 0, left: 0, down: 0, up: 0 };
+    for (const link of links) {
+      const dx = link.to.box.x + link.to.box.w / 2 - link.from.box.x - link.from.box.w / 2;
+      const dy = link.to.box.y + link.to.box.h / 2 - link.from.box.y - link.from.box.h / 2;
+      if (dx || dy) run[Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up')]++;
+    }
+    const across = run.right + run.left > run.down + run.up;
+    const direction = across ? (run.left > run.right ? 'RL' : 'LR') : (run.up > run.down ? 'BT' : 'TB');
+    const byPlace = across ? (a, b) => a.box.x - b.box.x || a.box.y - b.box.y : byRow;
+
+    const taken = new Set();
+    const paints = new Map();   // the styles of a class -> the nodes that have them
+    const out = [`flowchart ${direction}`];
+    let count = 0;
+    const write = (list, pad) => {
+      for (const item of list.slice().sort(byPlace)) {
+        const group = item.kids.length > 0;
+        if (group && !item.lines.length && !item.linked) { write(item.kids, pad); continue; }   // a group with no title
+        item.id = mermaidId(item.lines, taken);
+        item.order = count++;
+        const text = mermaidText(item.lines);
+        const paint = mermaidPaint(item.style, group);
+        if (paint) paints.set(paint, [...(paints.get(paint) || []), item.id]);
+        if (group) {
+          out.push(`${pad}subgraph ${item.id}["${text || ' '}"]`);
+          write(item.kids, pad + '  ');
+          out.push(`${pad}end`);
+          continue;
+        }
+        const [open, close] = mermaidShape(item.style, item.box);
+        out.push(pad + (open === '[' && text === item.id ? item.id : `${item.id}${open}"${text || ' '}"${close}`));
+      }
+    };
+    write(shown, '  ');
+    links.sort((a, b) => a.from.order - b.from.order || a.to.order - b.to.order);
+    for (const link of links) out.push(`  ${link.from.id} ${link.line}${link.label ? `|"${link.label}"|` : ''} ${link.to.id}`);
+    let classes = 0;
+    for (const [paint, ids] of paints) {
+      let name = `c${++classes}`;
+      while (taken.has(name)) name = `c${++classes}`;
+      out.push(`  classDef ${name} ${paint}`, `  class ${ids.join(',')} ${name}`);
+    }
+    return { text: out.join('\n') + '\n', kept: false, left };
+  }
+
+  // Opens the page shown of the draw.io file as a Mermaid diagram: a new document, not saved yet.
+  async function convertToMermaid() {
+    if (!docIsDrawio()) { toast(docIsMermaid() ? 'This is already a Mermaid diagram' : 'Only a draw.io file converts to Mermaid', 'info'); return; }
+    const src = code.value;
+    if (!(await confirmDiscard('Converting it to Mermaid'))) return;
+    let made = null;
+    let page = null;
+    setBusy(true);
+    try {
+      await loadDrawio();
+      const graph = drawioGraph(parseDrawio(src), state.drawioPage);
+      shownLayers(graph.getModel(), drawio.layerChoices);   // the page as it is shown
+      const pages = Array.from(drawioViewer.diagrams || []);
+      const at = Math.max(0, drawioViewer.getShownPage());
+      page = pages.length > 1 && pages[at] ? pages[at].getAttribute('name') || `Page-${at + 1}` : null;
+      made = drawioAsMermaid(graph);
+    } catch (err) {
+      const problem = describeDrawioError(err);
+      toast(`Couldn’t convert to Mermaid: ${err && err.xml && problem.line ? `the XML has an error on line ${problem.line}` : problem.summary}`, 'error');
+    }
+    setBusy(false);
+    if (!made || code.value !== src) return;   // the text changed while the viewer loaded
+    const name = (state.fileName.replace(/(?:\.drawio)?\.[^./\\]+$/i, '') || 'diagram') + '.mmd';
+    loadDocument(made.text, name, null, false);
+    code.focus({ preventScroll: true });
+    const what = page ? `Converted page “${page}” to ${name}` : `Converted to ${name}`;
+    toast(made.kept ? `${what}: the Mermaid source kept in the file`
+      : made.left ? `${what}. ${made.left === 1 ? 'One connector was' : `${made.left} connectors were`} left out (a loose end, or a group joined to its own shapes)`
+      : what);
+  }
+
+  /* ============================================================
+     ENGINES — Mermaid, draw.io's viewer, PlantUML and Graphviz: each loaded when it is first needed
+     ============================================================ */
+  // In a page made by build-allograph.bat, the engine itself: gzipped, in Base64, in an inert script.
+  const embeddedEngine = (src) => document.querySelector(`script[data-engine="${src}"]`);
+
+  async function unpackEngine(block) {
+    const bytes = Uint8Array.from(atob(block.textContent.trim()), (c) => c.charCodeAt(0));
+    const unzipped = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+    return new Response(unzipped).text();
+  }
+
+  // Runs an engine's script: the copy inside the page, or else the file beside the sources.
+  // `before` runs just ahead of it, after any waiting.
+  async function runEngineScript(src, before) {
+    const block = embeddedEngine(src);
+    const source = block ? await unpackEngine(block) : null;
+    const s = document.createElement('script');
+    if (before) before();
+    if (source !== null) {
+      s.textContent = source;
+      document.head.appendChild(s);   // runs at once
+    } else {
+      await new Promise((resolve, reject) => {
+        s.onload = resolve;
+        s.onerror = () => reject(new Error(`Could not load ${src}`));
+        s.src = src;
+        document.head.appendChild(s);
+      });
+    }
+    s.remove();
+  }
+
+  let mermaidLoad = null;
+  // Resolves with Mermaid's API object.
+  function loadMermaid() {
+    if (!mermaidLoad) {
+      // Cleared first, so a script that defines nothing is noticed below.
+      const p = runEngineScript(MERMAID_FILE, () => { window.mermaid = undefined; }).then(() => {
+        const api = window.mermaid;
+        if (!api || typeof api.render !== 'function') throw new Error('The script did not define mermaid');
+        return api;
+      });
+      mermaidLoad = p;
+      p.catch(() => { if (mermaidLoad === p) mermaidLoad = null; });   // the next start may retry
+    }
+    return mermaidLoad;
+  }
+
+  async function startDrawio() {
+    const [viewerSrc, stencilsSrc] = DRAWIO_FILES;
+    // The viewer calls this once it has loaded, instead of looking for diagrams in the page.
+    await runEngineScript(viewerSrc, () => { window.onDrawioViewerLoad = () => {}; });
+    const { GraphViewer, Editor, EditorUi, mxStencilRegistry } = window;
+    if (typeof GraphViewer !== 'function' || !Editor || !mxStencilRegistry) throw new Error('The script did not define GraphViewer');
+    // Everything the viewer needs is in this page. Left alone, it would ask draw.io's servers for
+    // stencils, for its translations and for a maths script, which is code. These stop it:
+    mxStencilRegistry.loadStencil = (file, done) => { if (done) done(null); return null; };   // what the stencil bundle falls back to
+    GraphViewer.languageResources = true;   // English is built in
+    Editor.loadMath = (done) => { if (done) done(); };
+    Editor.MathJaxRender = () => Editor.onMathJaxDone();   // formulas stay as they are written
+    // The app chooses light or dark itself. The viewer's own listener would outlive every viewer.
+    GraphViewer.prototype.installDarkModeListener = function () { this.darkModeChanged(); };
+    await runEngineScript(stencilsSrc);
+    drawio.version = (EditorUi && EditorUi.VERSION) || '';
+    return window;
+  }
+
+  let drawioLoad = null;
+  // Resolves with `window`, where the viewer keeps its API (GraphViewer, Editor, mxUtils…).
+  function loadDrawio() {
+    if (!drawioLoad) {
+      const p = startDrawio();
+      drawioLoad = p;
+      p.catch(() => { if (drawioLoad === p) drawioLoad = null; });   // the next render may retry
+    }
+    return drawioLoad;
+  }
+
+  let drawioMermaidLoad = null;
+  // Resolves with draw.io's Mermaid converter (mxMermaidToDrawio). It builds on the viewer.
+  function loadDrawioMermaid() {
+    if (!drawioMermaidLoad) {
+      const p = loadDrawio().then(async () => {
+        const [elkSrc, converterSrc] = DRAWIO_MERMAID_FILES;
+        // Each is cleared first, so a script that defines nothing is noticed below.
+        await runEngineScript(elkSrc, () => { window.ELK = undefined; });
+        if (typeof window.ELK !== 'function') throw new Error('The script did not define ELK');
+        await runEngineScript(converterSrc, () => { window.mxMermaidToDrawio = undefined; });
+        const converter = window.mxMermaidToDrawio;
+        if (!converter || typeof converter.parseText !== 'function') throw new Error('The script did not define mxMermaidToDrawio');
+        return converter;
+      });
+      drawioMermaidLoad = p;
+      p.catch(() => { if (drawioMermaidLoad === p) drawioMermaidLoad = null; });   // the next try may load it
+    }
+    return drawioMermaidLoad;
+  }
+
+  // Runs an engine that is a module, and resolves with what it exports: the copy inside the
+  // page, or else the file beside the sources, which a browser only imports over http.
+  async function importEngine(src) {
+    const block = embeddedEngine(src);
+    if (!block) return import(new URL(src, document.baseURI).href);
+    const url = URL.createObjectURL(new Blob([await unpackEngine(block)], { type: 'text/javascript' }));
+    try { return await import(url); } finally { URL.revokeObjectURL(url); }
+  }
+
+  let graphvizLoad = null;
+  // Resolves with Graphviz, ready to draw: Viz.js's own object. The script leaves `Viz` in the
+  // window, where PlantUML's engine looks for it as well.
+  function loadGraphviz() {
+    if (!graphvizLoad) {
+      // Cleared first, so a script that defines nothing is noticed below.
+      const p = runEngineScript(GRAPHVIZ_FILE, () => { window.Viz = undefined; }).then(() => {
+        if (!window.Viz || typeof window.Viz.instance !== 'function') throw new Error('The script did not define Viz');
+        return window.Viz.instance();
+      });
+      graphvizLoad = p;
+      p.catch(() => { if (graphvizLoad === p) graphvizLoad = null; });   // the next render may retry
+    }
+    return graphvizLoad;
+  }
+
+  let plantumlLoad = null;
+  // Resolves with PlantUML's renderToString. Left alone, the engine would fetch its themes, its
+  // icons and its standard library from beside the page, by adding scripts to it. This hands it
+  // what the page holds and refuses the rest, so it never asks the network for anything.
+  // Graphviz comes first: with it in the window the engine lays class, component and state
+  // diagrams out as PlantUML does elsewhere, and without it with its own Smetana.
+  function loadPlantuml() {
+    if (!plantumlLoad) {
+      window.PLANTUML_STDLIB_LOADER = (name, ok, fail) => {
+        const src = Object.prototype.hasOwnProperty.call(PLANTUML_EXTRAS, name) ? PLANTUML_EXTRAS[name] : null;
+        if (src) runEngineScript(src).then(ok, (err) => fail(String((err && err.message) || err)));
+        else fail(name === 'emoji.js' ? 'PlantUML’s emoji are not in allograph.' : 'PlantUML’s standard library is not in allograph.');
+        return true;
+      };
+      const p = loadGraphviz().catch(() => null).then(() => importEngine(PLANTUML_ENGINE)).then((engine) => {
+        if (typeof engine.renderToString !== 'function') throw new Error('The module did not export renderToString');
+        return engine.renderToString;
+      });
+      plantumlLoad = p;
+      p.catch(() => { if (plantumlLoad === p) plantumlLoad = null; });   // the next render may retry
+    }
+    return plantumlLoad;
+  }
+
+  // `name`: what could not be loaded; `src`: its script.
+  function showEngineMissing(name, src, err) {
+    outEl.innerHTML = '';
+    hasDiagram = false;
+    diagram.w = diagram.h = 0;
+    errorLine = null;
+    markErrorRow();
+    setBusy(false);
+    canvasEl.classList.remove('is-stale');
+    emptyMsg.hidden = true;
+    problemEl.hidden = true;
+    errorMsg.hidden = false;
+    $('canvas-error-btn').hidden = true;
+    $('canvas-error-title').textContent = `${name} could not be loaded`;
+    const reason = (err && err.message) || err;
+    $('canvas-error-text').textContent = embeddedEngine(src)
+      ? `The copy inside this page could not be started: ${reason}`
+      : `Run app/build-allograph.bat to download it, then reload this page. (${reason})`;
+    setChip('Offline');
+    setLive('error', 'Engine missing');
+    $('st-engine').textContent = '';
+    $('st-dims').textContent = '';
+    $('st-time').textContent = '';
+    updateExportMeta();
+  }
+
+  let mermaidFailure = null;   // the error, when Mermaid could not be loaded
+  // Mermaid loads even while another kind of document is open: the templates and the theme
+  // swatches use it.
+  function startMermaid() {
+    mermaidFailure = null;
+    if (docIsMermaid()) setLive('busy', 'Loading Mermaid…');
+    // Inside the queue, so that nothing asks Mermaid to draw before it is there.
+    enqueue(async () => {
+      mermaid = await loadMermaid();
+      hasMermaid = true;
+      configKey = '';
+    }).then(() => {
+      mermaidLabel = 'Mermaid ' + MERMAID_VERSION;
+      updateEngineLabel();
+      thumbKey = '';
+      if (docIsMermaid()) renderDiagram();
+      setTimeout(sampleSwatches, 1500);
+    }, (err) => {
+      mermaid = null;
+      hasMermaid = false;
+      mermaidLabel = '';
+      mermaidFailure = err;
+      if (docIsMermaid()) showEngineMissing('Mermaid', MERMAID_FILE, err);
+    });
+  }
+
+  function showLine(line) {
+    if (!line) return;
+    if (state.layout === 'preview') setLayout('split');
+    jumpToLine(line);
+  }
+  $('problem-line').addEventListener('click', () => showLine(errorLine));
+  $('canvas-error-btn').addEventListener('click', () => showLine(errorLine));
+  liveEl.addEventListener('click', () => { if (liveEl.dataset.state === 'error') showLine(errorLine); });
+  $('problem-copy').addEventListener('click', () => copyText($('problem-body').textContent, problemEl.classList.contains('is-warn') ? 'Warnings copied' : 'Error copied'));
+
+  function onInput() {
+    renderEditor();
+    if (!findBar.hidden) runFind(0, true);
+    updateDocMeta();
+    persist();
+    scheduleRender();
+  }
+  code.addEventListener('input', onInput);
+
+  /* ============================================================
+     CANVAS VIEW — pan, zoom, fit
+     ============================================================ */
+  const ZOOM_MIN = 0.1;
+  const ZOOM_MAX = 8;
+  const zoomLabel = $('zoom-label');
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  // auto: the view follows the diagram (re-fits on edits and resizes) until the user moves it.
+  const view = { x: 0, y: 0, z: 1, auto: true, cap: 1 };
+  let viewAnim = 0;
+
+  function applyView() {
+    stageEl.style.transform = `translate(${Math.round(view.x)}px, ${Math.round(view.y)}px) scale(${view.z})`;
+    stageEl.style.setProperty('--z', view.z.toFixed(4));   // what is drawn on the stage at a fixed weight divides by it
+    zoomLabel.textContent = Math.round(view.z * 100) + '%';
+    let gs = 22 * view.z;
+    while (gs < 14) gs *= 2;
+    while (gs > 44) gs /= 2;
+    canvasEl.style.setProperty('--gs', gs.toFixed(2) + 'px');
+    canvasEl.style.setProperty('--gx', (((view.x % gs) + gs) % gs).toFixed(2) + 'px');
+    canvasEl.style.setProperty('--gy', (((view.y % gs) + gs) % gs).toFixed(2) + 'px');
+  }
+
+  function setView(x, y, z, animate) {
+    cancelAnimationFrame(viewAnim);
+    if (!animate || reducedMotion.matches) {
+      view.x = x; view.y = y; view.z = z;
+      applyView();
+      return;
+    }
+    const from = { x: view.x, y: view.y, z: view.z };
+    const t0 = performance.now();
+    const step = (now) => {
+      const p = clamp((now - t0) / 220, 0, 1);
+      const k = 1 - Math.pow(1 - p, 3);
+      view.x = from.x + (x - from.x) * k;
+      view.y = from.y + (y - from.y) * k;
+      view.z = from.z * Math.pow(z / from.z, k);
+      applyView();
+      if (p < 1) viewAnim = requestAnimationFrame(step);
+    };
+    viewAnim = requestAnimationFrame(step);
+  }
+
+  function fitView({ animate = true, cap } = {}) {
+    if (cap != null) view.cap = cap;
+    view.auto = true;
+    const vw = viewportEl.clientWidth;
+    const vh = viewportEl.clientHeight;
+    if (!vw || !vh || !diagram.w || !diagram.h) return;
+    // The canvas controls float along the top and the bottom: a fitted drawing stays clear of them.
+    const side = Math.min(40, vw * 0.08);
+    const top = Math.min(56, vh * 0.14);
+    const bottom = Math.min(60, vh * 0.14);
+    const z = clamp(Math.min((vw - side * 2) / diagram.w, (vh - top - bottom) / diagram.h, view.cap), ZOOM_MIN, ZOOM_MAX);
+    setView((vw - diagram.w * z) / 2, top + (vh - top - bottom - diagram.h * z) / 2, z, animate);
+  }
+
+  // Zoom while keeping the viewport point (cx, cy) fixed.
+  function zoomTo(z, cx, cy, animate) {
+    z = clamp(z, ZOOM_MIN, ZOOM_MAX);
+    const k = z / view.z;
+    view.auto = false;
+    setView(cx - (cx - view.x) * k, cy - (cy - view.y) * k, z, animate);
+  }
+  const zoomBy = (factor) => zoomTo(view.z * factor, viewportEl.clientWidth / 2, viewportEl.clientHeight / 2, true);
+  function zoomActual() {
+    view.auto = false;
+    setView((viewportEl.clientWidth - diagram.w) / 2, (viewportEl.clientHeight - diagram.h) / 2, 1, true);
+  }
+  function panBy(dx, dy) {
+    view.auto = false;
+    setView(view.x + dx, view.y + dy, view.z, false);
+  }
+
+  viewportEl.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const r = viewportEl.getBoundingClientRect();
+    const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
+    zoomTo(view.z * Math.exp(-dy * (e.ctrlKey ? 0.01 : 0.0016)), e.clientX - r.left, e.clientY - r.top, false);
+  }, { passive: false });
+
+  const pointers = new Map();
+  let drag = null;   // single-pointer pan
+  let pinch = null;  // two-pointer zoom
+
+  function pinchState() {
+    const [a, b] = [...pointers.values()];
+    return { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 };
+  }
+
+  viewportEl.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' && e.button !== 0 && e.button !== 1) return;
+    if (e.button === 1) e.preventDefault();
+    cancelAnimationFrame(viewAnim);
+    try { viewportEl.setPointerCapture(e.pointerId); } catch (_) { /* the pointer is gone already: the pan still follows it over the canvas */ }
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.size === 1) {
+      drag = { px: e.clientX, py: e.clientY, x: view.x, y: view.y, moved: false };
+    } else if (pointers.size === 2) {
+      drag = null;
+      pinch = pinchState();
+    }
+  });
+
+  viewportEl.addEventListener('pointermove', (e) => {
+    const p = pointers.get(e.pointerId);
+    if (!p) return;
+    p.x = e.clientX;
+    p.y = e.clientY;
+    if (pinch && pointers.size === 2) {
+      const next = pinchState();
+      const r = viewportEl.getBoundingClientRect();
+      view.x += next.mx - pinch.mx;
+      view.y += next.my - pinch.my;
+      zoomTo(view.z * (next.d / pinch.d), next.mx - r.left, next.my - r.top, false);
+      pinch = next;
+    } else if (drag) {
+      const dx = e.clientX - drag.px;
+      const dy = e.clientY - drag.py;
+      if (!drag.moved && Math.hypot(dx, dy) < 3) return;
+      drag.moved = true;
+      viewportEl.classList.add('panning');
+      view.auto = false;
+      view.x = drag.x + dx;
+      view.y = drag.y + dy;
+      applyView();
+    }
+  });
+
+  function endPointer(e) {
+    if (!pointers.delete(e.pointerId)) return;
+    // A press that never moved is a click.
+    const clicked = e.type === 'pointerup' && e.button === 0 && drag && !drag.moved && !pointers.size;
+    pinch = null;
+    if (pointers.size === 1) {
+      const [p] = [...pointers.values()];
+      drag = { px: p.x, py: p.y, x: view.x, y: view.y, moved: true };
+    } else {
+      drag = null;
+      viewportEl.classList.remove('panning');
+    }
+    if (clicked) pickAt(e.clientX, e.clientY);
+  }
+  viewportEl.addEventListener('pointerup', endPointer);
+  viewportEl.addEventListener('pointercancel', endPointer);
+  viewportEl.addEventListener('dblclick', () => fitView({ cap: 4 }));
+
+  /* ---------- draw.io: a shape and its XML ---------- */
+  // The drawing marks each shape with the id of its cell, so a click on a shape can show its XML,
+  // and the caret in a cell's XML can mark its shape.
+  const pickEl = $('pick');
+  let picked = null;   // the id of the marked cell
+
+  // Where the page shown starts and ends in the editor's text.
+  function drawioPageRange(src) {
+    const starts = [...src.matchAll(/<diagram\b/g)].map((m) => m.index);
+    if (!starts.length) return [0, src.length];
+    const i = clamp(state.drawioPage, 0, starts.length - 1);
+    return [starts[i], i + 1 < starts.length ? starts[i + 1] : src.length];
+  }
+
+  // The last of these tags that opens at or before `pos`, no earlier than `from`:
+  // { at, name, id, end }, where `end` is where the element closes.
+  function lastOpening(src, pos, from, names) {
+    let at = -1;
+    let name = '';
+    for (const n of names) {
+      const i = src.lastIndexOf('<' + n, pos);
+      if (i >= from && i > at) { at = i; name = n; }
+    }
+    const openEnd = at === -1 ? -1 : src.indexOf('>', at);
+    if (openEnd === -1) return null;
+    const id = /\sid="([^"]*)"/.exec(src.slice(at, openEnd + 1));
+    let end = openEnd + 1;
+    if (src[openEnd - 1] !== '/') {
+      const close = src.indexOf(`</${name}>`, openEnd);
+      end = close === -1 ? src.length : close + name.length + 3;
+    }
+    return { at, name, id: id ? id[1] : null, end };
+  }
+
+  // The id of the cell whose XML the caret is in, on the page shown, or null.
+  function cellAtCaret() {
+    const src = code.value;
+    const pos = code.selectionStart;
+    const [from, to] = drawioPageRange(src);
+    if (pos < from || pos > to) return null;
+    let cell = lastOpening(src, pos, from, ['mxCell', 'UserObject', 'object']);
+    // A cell wrapped in <UserObject> or <object> has its id there.
+    if (cell && cell.id == null && cell.name === 'mxCell') cell = lastOpening(src, cell.at, from, ['UserObject', 'object']);
+    return cell && cell.id != null && pos <= cell.end ? cell.id : null;
+  }
+
+  // The opening tag of the cell with this id on the page shown, as [start, end], or null.
+  function cellSource(id) {
+    const src = code.value;
+    const [from, to] = drawioPageRange(src);
+    const tag = new RegExp(`<(?:mxCell|UserObject|object)\\b[^<>]*?\\sid="${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"[^<>]*>`, 'g');
+    tag.lastIndex = from;
+    const m = tag.exec(src);
+    return m && m.index < to ? [m.index, m.index + m[0].length] : null;
+  }
+
+  // Puts the mark around the picked shape, or takes it away when the drawing no longer has it.
+  function placePick() {
+    let node = null;
+    if (picked != null && docKind === 'drawio' && hasDiagram) {
+      for (const g of outEl.querySelectorAll('[data-cell-id]')) {
+        if (g.getAttribute('data-cell-id') === picked) { node = g; break; }
+      }
+    }
+    // What the shape draws and its label. The box of the group itself is no use: the viewer
+    // gives every label a frame as large as the whole drawing.
+    let left = Infinity;
+    let top = Infinity;
+    let right = -Infinity;
+    let bottom = -Infinity;
+    const parts = node ? node.querySelectorAll('path, rect, ellipse, circle, polygon, polyline, line, image, foreignObject > div > div > div') : [];
+    for (const part of parts) {
+      const box = part.getBoundingClientRect();
+      if (!box.width && !box.height) continue;
+      left = Math.min(left, box.left);
+      top = Math.min(top, box.top);
+      right = Math.max(right, box.right);
+      bottom = Math.max(bottom, box.bottom);
+    }
+    if (right < left) { pickEl.hidden = true; return; }
+    boxPick(left, top, right, bottom);
+  }
+
+  // Puts the mark around a box given as it is on screen.
+  function boxPick(left, top, right, bottom) {
+    // In the stage's own units: the stage is what zooms.
+    const base = outEl.getBoundingClientRect();
+    const pad = 4;
+    pickEl.style.left = ((left - base.left) / view.z - pad) + 'px';
+    pickEl.style.top = ((top - base.top) / view.z - pad) + 'px';
+    pickEl.style.width = ((right - left) / view.z + pad * 2) + 'px';
+    pickEl.style.height = ((bottom - top) / view.z + pad * 2) + 'px';
+    pickEl.hidden = false;
+  }
+
+  function setPicked(id) {
+    if (id === picked) return;
+    picked = id;
+    pickEl.hidden = true;   // so the mark arrives afresh on the next shape
+    placePick();
+  }
+
+  // A click on the canvas leads to the source of what was clicked.
+  function pickAt(x, y) {
+    if (!hasDiagram) return;
+    const hit = document.elementFromPoint(x, y);
+    const inside = hit && outEl.contains(hit) ? hit : null;
+    if (docKind === 'mermaid') { pickMermaid(inside); return; }
+    if (docKind === 'plantuml') { pickPlantuml(inside); return; }
+    if (docKind === 'dot') { pickDot(inside); return; }
+    const node = inside ? inside.closest('[data-cell-id]') : null;
+    // The root and the layers hold the shapes; they are not shapes themselves.
+    const layer = node && node.parentElement.closest('[data-cell-id]');
+    const isShape = !!layer && !!layer.parentElement.closest('[data-cell-id]');
+    const id = isShape ? node.getAttribute('data-cell-id') : null;
+    setPicked(id);
+    if (id == null || state.layout === 'preview') return;
+    const at = cellSource(id);
+    if (at) revealRange(at[0], at[1]);
+    else if (drawio.compressed) toast('Expand the XML to see this shape in the editor', 'info');
+  }
+
+  // Mermaid keeps no link from a part of its drawing to the line that made it, but a label is
+  // nearly always in the source as it shows: the text that was clicked is looked up there.
+  function pickMermaid(hit) {
+    const part = hit && hit.closest('g.node, g.cluster, g.edgeLabel, .actor, .messageText, .noteText, .task, .taskText, text, foreignObject');
+    const words = part ? part.textContent.replace(/\s+/g, ' ').trim() : '';
+    picked = null;
+    if (!words) { pickEl.hidden = true; return; }
+    const box = part.getBoundingClientRect();
+    pickEl.hidden = true;   // so the mark arrives afresh
+    boxPick(box.left, box.top, box.right, box.bottom);
+    if (state.layout === 'preview') return;
+    // The whole label, or else its longest opening run of words: a long label is drawn on several lines.
+    const src = code.value;
+    const run = words.split(' ');
+    for (let n = run.length; n > 0; n--) {
+      const text = run.slice(0, n).join(' ');
+      const at = src.indexOf(text);
+      if (at !== -1) { revealRange(at, at + text.length); return; }
+    }
+  }
+
+  // PlantUML says which line of the source drew each part of its drawing: that line is selected.
+  function pickPlantuml(hit) {
+    const part = hit && hit.closest('[data-source-line]');
+    const lines = code.value.split('\n');
+    const line = part ? Number(part.getAttribute('data-source-line')) : -1;
+    picked = null;
+    pickEl.hidden = true;   // so the mark arrives afresh
+    if (!(line >= 0 && line < lines.length)) return;
+    const box = part.getBoundingClientRect();
+    if (box.width || box.height) boxPick(box.left, box.top, box.right, box.bottom);
+    if (state.layout === 'preview') return;
+    const start = lines.slice(0, line).reduce((sum, text) => sum + text.length + 1, 0);
+    const indent = lines[line].length - lines[line].trimStart().length;
+    revealRange(start + indent, start + lines[line].length);
+  }
+
+  // Graphviz titles each node, edge and cluster of its drawing with its name in the graph: that
+  // name is looked up in the source. An edge is titled "a->b", and is found where the source
+  // names its two ends that way round.
+  function pickDot(hit) {
+    const part = hit && hit.closest('g.node, g.edge, g.cluster');
+    const title = part && part.querySelector(':scope > title');
+    picked = null;
+    pickEl.hidden = true;   // so the mark arrives afresh
+    if (!title) return;
+    const box = part.getBoundingClientRect();
+    boxPick(box.left, box.top, box.right, box.bottom);
+    if (state.layout === 'preview') return;
+    const src = code.value;
+    const quoted = (name) => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const named = (name) => new RegExp(`(?:^|[^\\w"])("?${quoted(name)}"?)(?![\\w"])`).exec(src);
+    const ends = part.classList.contains('edge') ? title.textContent.split(/->|--/).map((end) => end.split(':')[0]) : null;
+    const edge = ends && ends.length === 2 ? new RegExp(`"?${quoted(ends[0])}"?(?::\\w+)*\\s*-[->]\\s*"?${quoted(ends[1])}"?`).exec(src) : null;
+    if (edge) { revealRange(edge.index, edge.index + edge[0].length); return; }
+    const found = named(ends ? ends[0] : title.textContent);
+    if (found) revealRange(found.index + found[0].length - found[1].length, found.index + found[0].length);
+  }
+
+  // Marks a shape of the page shown, selects its XML and brings it to the middle of the canvas,
+  // closer if it is small there.
+  function focusShape(id) {
+    picked = null;
+    setPicked(id);
+    if (pickEl.hidden) return;
+    const w = parseFloat(pickEl.style.width);
+    const h = parseFloat(pickEl.style.height);
+    const vw = viewportEl.clientWidth;
+    const vh = viewportEl.clientHeight;
+    const z = clamp(Math.max(view.z, Math.min(vw * 0.4 / w, vh * 0.4 / h, 1.5)), ZOOM_MIN, ZOOM_MAX);
+    view.auto = false;
+    setView(vw / 2 - (parseFloat(pickEl.style.left) + w / 2) * z, vh / 2 - (parseFloat(pickEl.style.top) + h / 2) * z, z, true);
+    const at = state.layout === 'preview' ? null : cellSource(id);
+    if (at) revealRange(at[0], at[1]);
+  }
+
+  function toggleLayer(id) {
+    const layer = drawio.layers.find((l) => l.id === id);
+    if (!layer) return Promise.resolve();
+    drawio.layerChoices.set(id, !layer.visible);
+    return renderDiagram();
+  }
+
+  // What the open file adds to the command palette: the pages and layers of a draw.io file, and
+  // the shapes of the page shown, by their labels.
+  function fileCommands() {
+    if (docKind !== 'drawio') return [];
+    const list = [];
+    if (drawio.pages.length > 1) {
+      drawio.pages.forEach((p, i) => list.push({ group: 'Pages', title: 'Page: ' + p.name, run: () => setDrawioPage(i), active: () => i === state.drawioPage }));
+    }
+    if (drawio.layers.length > 1) {
+      for (const l of drawio.layers) list.push({ group: 'Layers', title: (l.visible ? 'Hide layer: ' : 'Show layer: ') + l.name, run: () => toggleLayer(l.id) });
+    }
+    for (const s of drawio.shapes) list.push({ group: 'Shapes on this page', title: s.label, sub: 'Go to shape', run: () => focusShape(s.id) });
+    return list;
+  }
+
+  // The page of the file that this place in the text belongs to, or -1 ahead of the first one.
+  function drawioPageAt(src, pos) {
+    let page = -1;
+    for (const m of src.matchAll(/<diagram\b/g)) {
+      if (m.index > pos) break;
+      page++;
+    }
+    return page;
+  }
+
+  // While the caret moves through a draw.io file, the canvas follows it: to the page it is in,
+  // and with the mark on the shape whose XML it is in.
+  let caretSeen = -1;   // where the caret was when the canvas last followed it
+  const followCaret = debounce(async () => {
+    if (docKind !== 'drawio' || document.activeElement !== code) return;
+    // Only a caret that moved leads to its page: a page chosen on the canvas stays while it rests.
+    const pos = code.selectionStart;
+    const moved = pos !== caretSeen;
+    caretSeen = pos;
+    if (moved && pos === code.selectionEnd && drawio.pages.length > 1) {
+      const page = drawioPageAt(code.value, pos);
+      if (page >= 0 && page < drawio.pages.length && page !== state.drawioPage) await setDrawioPage(page, false);
+    }
+    setPicked(cellAtCaret());
+  }, 90);
+
+  viewportEl.addEventListener('keydown', (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const step = e.shiftKey ? 240 : 60;
+    switch (e.key) {
+      case '+': case '=': zoomBy(1.25); break;
+      case '-': case '_': zoomBy(0.8); break;
+      case '0': case 'f': case 'F': fitView({ cap: 4 }); break;
+      case '1': zoomActual(); break;
+      case 'ArrowLeft': panBy(step, 0); break;
+      case 'ArrowRight': panBy(-step, 0); break;
+      case 'ArrowUp': panBy(0, step); break;
+      case 'ArrowDown': panBy(0, -step); break;
+      default: return;
+    }
+    e.preventDefault();
+  });
+
+  $('zoom-in').addEventListener('click', () => zoomBy(1.25));
+  $('zoom-out').addEventListener('click', () => zoomBy(0.8));
+  $('zoom-fit').addEventListener('click', () => fitView({ cap: 4 }));
+  zoomLabel.addEventListener('click', zoomActual);
+
+  new ResizeObserver(() => { if (view.auto) fitView({ animate: false }); }).observe(viewportEl);
+
+  /* ============================================================
+     WORKSPACE LAYOUT & RESIZER
+     ============================================================ */
+  const workspaceEl = $('workspace');
+  const resizerEl = $('resizer');
+  const stacked = window.matchMedia('(max-width: 760px)');
+  // The panes sit one above the other in the stacked layout, and in a narrow window.
+  const isStacked = () => stacked.matches || state.layout === 'stack';
+  // Each arrangement remembers its own split.
+  const splitKey = () => (state.layout === 'stack' ? 'splitStack' : 'split');
+
+  function setSplit(pct, save) {
+    const size = isStacked() ? workspaceEl.clientHeight : workspaceEl.clientWidth;
+    const min = size ? clamp((isStacked() ? 140 : 260) / size * 100, 12, 45) : 20;
+    state[splitKey()] = clamp(pct, min, 100 - min);
+    workspaceEl.style.setProperty('--split', state[splitKey()].toFixed(2));
+    if (save) persist();
+  }
+
+  function setLayout(mode) {
+    state.layout = mode;
+    workspaceEl.dataset.layout = mode;
+    resizerEl.setAttribute('aria-orientation', isStacked() ? 'horizontal' : 'vertical');
+    setSplit(state[splitKey()], false);
+    syncSegs();
+    persist();
+  }
+
+  let resizing = false;
+  resizerEl.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    resizing = true;
+    resizerEl.classList.add('dragging');
+    resizerEl.setPointerCapture(e.pointerId);
+  });
+  resizerEl.addEventListener('pointermove', (e) => {
+    if (!resizing) return;
+    const r = workspaceEl.getBoundingClientRect();
+    const cs = getComputedStyle(workspaceEl);
+    if (isStacked()) setSplit(((e.clientY - r.top) / r.height) * 100, false);
+    else {
+      const padL = parseFloat(cs.paddingLeft) || 0;
+      const inner = r.width - padL - (parseFloat(cs.paddingRight) || 0);
+      setSplit(((e.clientX - r.left - padL) / inner) * 100, false);
+    }
+  });
+  const endResize = (e) => {
+    if (!resizing) return;
+    resizing = false;
+    resizerEl.classList.remove('dragging');
+    try { resizerEl.releasePointerCapture(e.pointerId); } catch (_) { /* already released */ }
+    persist();
+  };
+  resizerEl.addEventListener('pointerup', endResize);
+  resizerEl.addEventListener('pointercancel', endResize);
+  resizerEl.addEventListener('dblclick', () => setSplit(DEFAULT_SPLIT, true));
+  resizerEl.addEventListener('keydown', (e) => {
+    const back = e.key === 'ArrowLeft' || e.key === 'ArrowUp';
+    const fwd = e.key === 'ArrowRight' || e.key === 'ArrowDown';
+    if (back || fwd) { e.preventDefault(); setSplit(state[splitKey()] + (fwd ? 2 : -2), true); }
+    else if (e.key === 'Enter') { e.preventDefault(); setSplit(DEFAULT_SPLIT, true); }
+  });
+  window.addEventListener('resize', () => setSplit(state[splitKey()], false));
+
+  /* ============================================================
+     DOCUMENT — open, save, rename
+     ============================================================ */
+  const docBtn = $('doc-btn');
+  const docInput = $('doc-input');
+  const fileInput = $('file-input');
+  const MAX_FILE_BYTES = 2 * 1024 * 1024;      // of text for the editor
+  const MAX_IMAGE_BYTES = 32 * 1024 * 1024;    // a PNG is only searched for the diagram stored in it
+
+  function updateDocMeta() {
+    const dirty = isDirty();
+    $('doc-name').textContent = state.fileName;
+    $('doc-state').hidden = !dirty;
+    $('btn-save').classList.toggle('is-dirty', dirty);
+    $('st-doc').textContent = state.fileName;
+    document.title = `${dirty ? '• ' : ''}${state.fileName} — allograph`;
+    const st = $('st-save');
+    // Work that is not in a file normally survives in the browser's storage. When it can't, say so.
+    const lost = !draftKept && (dirty || !state.savedToDisk);
+    st.className = 'st-save' + (lost ? ' lost' : dirty ? ' dirty' : state.savedToDisk ? ' saved' : '');
+    st.lastElementChild.textContent = lost ? 'Not kept in this browser' : dirty ? 'Unsaved changes' : state.savedToDisk ? 'Saved' : 'Local draft';
+    st.dataset.tip = lost
+      ? 'Too large for the browser’s storage, or storage is off. Save to a file to keep this.'
+      : 'Your work is kept in this browser automatically';
+  }
+
+  // Replace the whole document. This intentionally resets undo history: undoing across
+  // documents would put one file's text under another file's name.
+  function loadDocument(text, name, handle, savedToDisk) {
+    code.value = text.replace(/\r\n?/g, '\n');
+    state.fileName = name;
+    state.fileHandle = handle || null;
+    state.savedText = code.value;
+    state.savedToDisk = !!savedToDisk;
+    state.drawioPage = 0;
+    drawio.layerChoices.clear();
+    drawio.pages = [];
+    drawio.layers = [];
+    drawio.shapes = [];
+    picked = null;
+    hasDiagram = false;
+    view.auto = true;
+    view.cap = 1;
+    code.setSelectionRange(0, 0);
+    edScroll.scrollTop = 0;
+    edScroll.scrollLeft = 0;
+    renderEditor();
+    updateDocMeta();
+    persist();
+    renderDiagram();
+  }
+
+  const inflate = (bytes, format) => new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream(format))).text();
+
+  // The draw.io file that draw.io stores in a PNG it exports with a copy of the diagram, or null.
+  async function drawioFromPng(file) {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const view = new DataView(bytes.buffer);
+    const latin1 = new TextDecoder('latin1');
+    let found = null;
+    // After the 8-byte signature come chunks: length, type, data, checksum.
+    for (let at = 8; found === null && at + 12 <= bytes.length;) {
+      const length = view.getUint32(at);
+      const type = latin1.decode(bytes.subarray(at + 4, at + 8));
+      if (type === 'IDAT' || type === 'IEND') break;   // draw.io writes its text ahead of the picture
+      if (type === 'tEXt' || type === 'zTXt') {
+        const data = bytes.subarray(at + 8, at + 8 + length);
+        const end = data.indexOf(0);
+        const key = end === -1 ? '' : latin1.decode(data.subarray(0, end));
+        if (key === 'mxfile' || key === 'mxGraphModel') {
+          if (type === 'tEXt') {
+            found = latin1.decode(data.subarray(end + 1));
+          } else {
+            // Packed text follows a byte that names the method. Older draw.io wrote it without the zlib wrapper.
+            const packed = data.subarray(end + 2);
+            found = (await inflate(packed, 'deflate').catch(() => inflate(packed, 'deflate-raw'))).replace(/\+/g, ' ');
+          }
+        }
+      }
+      at += 12 + length;
+    }
+    // The text is URL-encoded, in some files twice.
+    for (let i = 0; found && found[0] === '%' && i < 2; i++) found = decodeURIComponent(found);
+    return found || null;
+  }
+
+  // The draw.io file that draw.io stores in an SVG it exports with a copy of the diagram, or null.
+  function drawioFromSvg(text) {
+    try {
+      const root = parseXml(text.trimStart()).documentElement;
+      let found = root && root.nodeName === 'svg' ? root.getAttribute('content') : null;
+      if (!found) return null;
+      // Plain XML, or packed the ways draw.io has used: Base64, and URL-encoded.
+      if (found[0] !== '<' && found[0] !== '%') found = new TextDecoder().decode(Uint8Array.from(atob(found), (c) => c.charCodeAt(0)));
+      if (found[0] === '%') found = decodeURIComponent(found);
+      return found;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  async function readFileInto(file, handle) {
+    const isPng = /\.png$/i.test(file.name) || file.type === 'image/png';
+    if (file.size > (isPng ? MAX_IMAGE_BYTES : MAX_FILE_BYTES)) {
+      toast(`${file.name} is too large to open (${isPng ? 32 : 2} MB max)`, 'error');
+      return;
+    }
+    // A picture exported by draw.io can carry the diagram itself. That opens under a name of its
+    // own, so saving never overwrites the picture.
+    const openStored = (xml) => {
+      if (!xml) { toast(`No draw.io diagram is stored in ${file.name}`, 'error'); return; }
+      if (xml.length > MAX_FILE_BYTES) { toast(`The diagram in ${file.name} is too large to open (2 MB max)`, 'error'); return; }
+      loadDocument(xml, file.name.replace(/(?:\.drawio)?\.[^./\\]+$/i, '') + '.drawio', null, false);
+      toast(`Opened the diagram stored in ${file.name}`);
+    };
+    if (isPng) {
+      let xml = null;
+      try { xml = await drawioFromPng(file); } catch (_) { toast(`Couldn’t read ${file.name}`, 'error'); return; }
+      openStored(xml);
+      return;
+    }
+    let text;
+    try { text = await file.text(); } catch (_) { toast(`Couldn’t read ${file.name}`, 'error'); return; }
+    if (text.includes('\u0000')) { toast(`${file.name} doesn’t look like a text file`, 'error'); return; }
+    if (/\.svg$/i.test(file.name) || file.type === 'image/svg+xml') { openStored(drawioFromSvg(text)); return; }
+
+    if (/\.(?:md|markdown)$/i.test(file.name)) {
+      // The first diagram in the file: a Mermaid block, a PlantUML one or a Graphviz one.
+      const blocks = [...text.matchAll(/```(mermaid|plantuml|puml|dot|graphviz)[^\n]*\n([\s\S]*?)```/gi)];
+      if (!blocks.length) { toast(`No \`\`\`mermaid, \`\`\`plantuml or \`\`\`dot block found in ${file.name}`, 'error'); return; }
+      const said = blocks[0][1].toLowerCase();
+      const kind = said === 'mermaid' ? 'mermaid' : said === 'dot' || said === 'graphviz' ? 'dot' : 'plantuml';
+      const body = blocks[0][2].trimEnd();
+      // Extracted diagrams get their own name so saving never overwrites the Markdown file.
+      // A PlantUML block may leave out the @startuml that says what it is.
+      loadDocument(kind === 'plantuml' && !isPlantuml(body) ? `@startuml\n${body}\n@enduml` : body, baseName(file.name) + KIND_EXT[kind], null, false);
+      toast(blocks.length > 1 ? `Opened the first of ${blocks.length} diagram blocks in ${file.name}` : `Opened the ${{ mermaid: 'Mermaid', plantuml: 'PlantUML', dot: 'Graphviz' }[kind]} block from ${file.name}`);
+      return;
+    }
+    loadDocument(text, file.name, handle, true);
+    toast(`Opened ${file.name}`);
+  }
+
+  async function openFile() {
+    if (!(await confirmDiscard('Opening another file'))) return;
+    if (window.showOpenFilePicker) {
+      try {
+        const [handle] = await window.showOpenFilePicker({
+          types: [{
+            description: 'Mermaid, PlantUML, Graphviz, draw.io or Markdown',
+            accept: {
+              'text/plain': ['.mmd', '.mermaid', '.puml', '.plantuml', '.pu', '.iuml', '.wsd', '.dot', '.gv', '.txt', '.md'],
+              'application/vnd.jgraph.mxfile': ['.drawio', '.dio'],
+              'application/xml': ['.xml'],
+              'image/svg+xml': ['.svg'],
+              'image/png': ['.png']
+            }
+          }]
+        });
+        await readFileInto(await handle.getFile(), handle);
+        return;
+      } catch (err) {
+        if (err && err.name === 'AbortError') return;
+      }
+    }
+    fileInput.value = '';
+    fileInput.click();
+  }
+  fileInput.addEventListener('change', () => { if (fileInput.files[0]) readFileInto(fileInput.files[0], null); });
+
+  function download(blob, name) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+  }
+
+  async function writeToHandle(handle, text) {
+    const writable = await handle.createWritable();
+    await writable.write(text);
+    await writable.close();
+  }
+
+  function markSaved(text) {
+    state.savedText = text;
+    state.savedToDisk = true;
+    updateDocMeta();
+    persist();
+  }
+
+  async function saveFileAs() {
+    const text = code.value;
+    // A draw.io file is saved as the XML in the editor, which is draw.io's own format.
+    const kind = kindOf(text);
+    const dio = kind === 'drawio';
+    const fits = { drawio: /\.(?:drawio|dio|xml)$/i, plantuml: /\.(?:puml|plantuml|pu|iuml|wsd|txt)$/i, dot: /\.(?:dot|gv|txt)$/i, mermaid: /\.(?:mmd|mermaid|txt)$/i }[kind];
+    const suggestedName = fits.test(state.fileName) ? state.fileName : baseName(state.fileName) + KIND_EXT[kind];
+    if (window.showSaveFilePicker) {
+      try {
+        const handle = await window.showSaveFilePicker({
+          suggestedName,
+          types: [{
+            drawio: { description: 'draw.io diagram', accept: { 'application/vnd.jgraph.mxfile': ['.drawio', '.dio'], 'application/xml': ['.xml'] } },
+            plantuml: { description: 'PlantUML diagram', accept: { 'text/plain': ['.puml', '.plantuml', '.pu', '.txt'] } },
+            dot: { description: 'Graphviz graph', accept: { 'text/vnd.graphviz': ['.dot', '.gv'], 'text/plain': ['.dot', '.gv', '.txt'] } },
+            mermaid: { description: 'Mermaid diagram', accept: { 'text/vnd.mermaid': ['.mmd'], 'text/plain': ['.mmd', '.mermaid', '.txt'] } }
+          }[kind]]
+        });
+        await writeToHandle(handle, text);
+        state.fileHandle = handle;
+        state.fileName = handle.name;
+        markSaved(text);
+        toast(`Saved ${handle.name}`);
+        return;
+      } catch (err) {
+        if (err && err.name === 'AbortError') return;
+      }
+    }
+    download(new Blob([text], { type: (dio ? 'application/xml' : 'text/plain') + ';charset=utf-8' }), suggestedName);
+    state.fileName = suggestedName;
+    markSaved(text);
+    toast(`Downloaded ${suggestedName}`);
+  }
+
+  async function saveFile() {
+    endRename(true);
+    const text = code.value;
+    if (state.fileHandle) {
+      try {
+        await writeToHandle(state.fileHandle, text);
+        markSaved(text);
+        toast(`Saved ${state.fileName}`);
+        return;
+      } catch (err) {
+        if (err && err.name === 'AbortError') return;
+        // Permission was declined or the file moved: ask where to save instead.
+      }
+    }
+    await saveFileAs();
+  }
+
+  async function newFile() {
+    if (!(await confirmDiscard('Starting a new diagram'))) return;
+    loadDocument(BLANK_DOC, 'diagram.mmd', null, false);
+    code.focus({ preventScroll: true });
+  }
+
+  async function newDrawioFile() {
+    if (!(await confirmDiscard('Starting a new diagram'))) return;
+    loadDocument(BLANK_DRAWIO, 'diagram.drawio', null, false);
+    code.focus({ preventScroll: true });
+  }
+
+  async function newPlantumlFile() {
+    if (!(await confirmDiscard('Starting a new diagram'))) return;
+    loadDocument(BLANK_PLANTUML, 'diagram.puml', null, false);
+    code.focus({ preventScroll: true });
+  }
+
+  async function newDotFile() {
+    if (!(await confirmDiscard('Starting a new diagram'))) return;
+    loadDocument(BLANK_DOT, 'graph.dot', null, false);
+    code.focus({ preventScroll: true });
+  }
+
+  function setGraphvizEngine(v) {
+    state.graphvizEngine = v;
+    restyleDiagram();
+  }
+
+  async function revertFile() {
+    if (!isDirty()) { toast('Nothing to revert', 'info'); return; }
+    const ok = await confirmDialog({
+      title: 'Revert to the saved version?',
+      body: `This restores “${state.fileName}” to how it was last saved. ${fmtKeys('Mod+Z')} brings your edits back.`,
+      ok: 'Revert'
+    });
+    if (!ok) return;
+    edit(0, code.value.length, state.savedText, 0);
+    toast('Reverted to the saved version', 'info');
+  }
+
+  function startRename() {
+    closePopover();
+    docBtn.hidden = true;
+    docInput.hidden = false;
+    docInput.value = state.fileName;
+    docInput.focus();
+    const dot = state.fileName.lastIndexOf('.');
+    docInput.setSelectionRange(0, dot > 0 ? dot : state.fileName.length);
+  }
+
+  function endRename(commit) {
+    if (docInput.hidden) return;
+    docInput.hidden = true;
+    docBtn.hidden = false;
+    if (!commit) return;
+    let next = docInput.value.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '').trim();
+    if (!next || next === state.fileName) return;
+    if (!/\.[a-z0-9]+$/i.test(next)) next += KIND_EXT[kindOf(code.value)];
+    state.fileName = next;
+    // The renamed document is not the file on disk any more; the next save asks where to put it.
+    state.fileHandle = null;
+    state.savedToDisk = false;
+    updateDocMeta();
+    persist();
+  }
+
+  docInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); endRename(true); code.focus({ preventScroll: true }); }
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); endRename(false); docBtn.focus(); }
+  });
+  docInput.addEventListener('blur', () => endRename(true));
+
+  // Dropping a file anywhere on the window opens it.
+  const dropEl = $('drop');
+  let dragDepth = 0;
+  const carriesFiles = (e) => !!e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files');
+  window.addEventListener('dragenter', (e) => {
+    if (!carriesFiles(e)) return;
+    e.preventDefault();
+    dragDepth++;
+    dropEl.hidden = false;
+  });
+  window.addEventListener('dragover', (e) => {
+    if (!carriesFiles(e)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'copy';
+  });
+  window.addEventListener('dragleave', (e) => {
+    if (!carriesFiles(e)) return;
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (!dragDepth) dropEl.hidden = true;
+  });
+  window.addEventListener('drop', async (e) => {
+    if (!carriesFiles(e)) return;
+    e.preventDefault();
+    dragDepth = 0;
+    dropEl.hidden = true;
+    const file = e.dataTransfer.files[0];
+    if (!file || modals.length) return;
+    // The handle (when the browser offers one) lets Save write straight back to the dropped file.
+    const item = e.dataTransfer.items && e.dataTransfer.items[0];
+    const pendingHandle = item && typeof item.getAsFileSystemHandle === 'function'
+      ? item.getAsFileSystemHandle().catch(() => null)
+      : Promise.resolve(null);
+    if (!(await confirmDiscard(`Opening ${file.name}`))) return;
+    const handle = await pendingHandle;
+    await readFileInto(file, handle && handle.kind === 'file' ? handle : null);
+  });
+
+  /* ============================================================
+     EXPORT
+     ============================================================ */
+  const EXPORT_BG = { dark: '#0a0d11', light: '#ffffff' };
+  const PNG_PADDING = 24;
+  const CANVAS_MAX_SIDE = 16384;
+  const CANVAS_MAX_AREA = 268435456;
+
+  function serializeSvg(svg, w, h, background) {
+    const clone = svg.cloneNode(true);
+    clone.setAttribute('xmlns', SVG_NS);
+    clone.setAttribute('xmlns:xlink', 'http://www.w3.org/1999/xlink');
+    clone.setAttribute('width', w);
+    clone.setAttribute('height', h);
+    clone.style.removeProperty('max-width');
+    clone.style.removeProperty('width');
+    clone.style.removeProperty('height');
+    if (!clone.getAttribute('style')) clone.removeAttribute('style');
+    if (background) {
+      const vb = svg.viewBox && svg.viewBox.baseVal;
+      const hasBox = vb && vb.width > 0 && vb.height > 0;
+      const rect = document.createElementNS(SVG_NS, 'rect');
+      rect.setAttribute('x', hasBox ? vb.x : 0);
+      rect.setAttribute('y', hasBox ? vb.y : 0);
+      rect.setAttribute('width', hasBox ? vb.width : w);
+      rect.setAttribute('height', hasBox ? vb.height : h);
+      rect.setAttribute('fill', background);
+      clone.insertBefore(rect, clone.firstChild);
+    }
+    return new XMLSerializer().serializeToString(clone);
+  }
+
+  const exportBackground = () => (state.exportBg === 'solid' ? EXPORT_BG[effectiveBackdrop()] : null);
+
+  // Output size for the chosen scale, reduced if it would exceed what a canvas can hold.
+  function pngPlan(w, h) {
+    const pad = state.exportBg === 'solid' ? PNG_PADDING : 0;
+    const bw = w + pad * 2;
+    const bh = h + pad * 2;
+    const scale = Math.min(state.pngScale, CANVAS_MAX_SIDE / bw, CANVAS_MAX_SIDE / bh, Math.sqrt(CANVAS_MAX_AREA / (bw * bh)));
+    return { pad, scale, width: Math.max(1, Math.floor(bw * scale)), height: Math.max(1, Math.floor(bh * scale)), reduced: scale < state.pngScale };
+  }
+
+  function updateExportMeta() {
+    const meta = $('ex-png-meta');
+    if (!diagram.w) { meta.textContent = ''; return; }
+    const plan = pngPlan(diagram.w, diagram.h);
+    meta.textContent = `${plan.width} × ${plan.height}`;
+  }
+
+  function rasterize(markup, w, h, plan, background) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const cv = document.createElement('canvas');
+          cv.width = plan.width;
+          cv.height = plan.height;
+          const ctx = cv.getContext('2d');
+          if (background) {
+            ctx.fillStyle = background;
+            ctx.fillRect(0, 0, cv.width, cv.height);
+          }
+          ctx.drawImage(img, plan.pad * plan.scale, plan.pad * plan.scale, w * plan.scale, h * plan.scale);
+          cv.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('The image is too large to encode'))), 'image/png');
+        } catch (err) {
+          reject(err);
+        }
+      };
+      img.onerror = () => reject(new Error('The browser could not rasterise this diagram'));
+      img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(markup);
+    });
+  }
+
+  async function makePng() {
+    const svg = outEl.querySelector('svg');
+    if (!svg || !diagram.w) throw new Error('Nothing to export yet');
+    const background = exportBackground();
+    try {
+      return await rasterize(serializeSvg(svg, diagram.w, diagram.h, null), diagram.w, diagram.h, pngPlan(diagram.w, diagram.h), background);
+    } catch (err) {
+      if (docKind === 'plantuml' || docKind === 'dot') throw err;   // their drawings have no HTML in them to leave out
+      if (docKind === 'drawio') {
+        // Some browsers refuse to draw SVG that embeds HTML labels. draw.io puts each label's
+        // plain text beside it, which shows once the HTML is gone.
+        const plain = svg.cloneNode(true);
+        for (const label of Array.from(plain.getElementsByTagName('foreignObject'))) label.remove();
+        return rasterize(serializeSvg(plain, diagram.w, diagram.h, null), diagram.w, diagram.h, pngPlan(diagram.w, diagram.h), background);
+      }
+      // Some browsers refuse to draw SVG that embeds HTML labels. Re-render with plain SVG text.
+      const src = code.value;
+      const markup = await enqueue(async () => {
+        const id = 'ms-png-' + Date.now();
+        applyConfig({ htmlLabels: false, flowchart: { htmlLabels: false } });
+        try { return (await mermaid.render(id, src)).svg; }
+        finally { cleanupRenderNodes(id); }
+      });
+      const holder = document.createElement('div');
+      holder.innerHTML = markup;
+      const plain = holder.querySelector('svg');
+      const vb = plain.viewBox && plain.viewBox.baseVal;
+      const w = vb && vb.width > 0 ? Math.ceil(vb.width) : diagram.w;
+      const h = vb && vb.height > 0 ? Math.ceil(vb.height) : diagram.h;
+      return rasterize(serializeSvg(plain, w, h, null), w, h, pngPlan(w, h), background);
+    }
+  }
+
+  function exportSvg() {
+    const svg = outEl.querySelector('svg');
+    if (!svg || !diagram.w) { toast('Nothing to export yet', 'error'); return; }
+    const name = baseName(state.fileName) + '.svg';
+    download(new Blob([serializeSvg(svg, diagram.w, diagram.h, exportBackground())], { type: 'image/svg+xml;charset=utf-8' }), name);
+    toast(`Exported ${name}`);
+  }
+
+  async function exportPng() {
+    try {
+      const plan = pngPlan(diagram.w || 1, diagram.h || 1);
+      const blob = await makePng();
+      const scale = Number(plan.scale.toFixed(2));
+      const name = `${baseName(state.fileName)}${scale === 1 ? '' : '@' + scale + 'x'}.png`;
+      download(blob, name);
+      toast(plan.reduced ? `Exported ${name} — reduced to ${scale}× to fit the browser’s image limit` : `Exported ${name}`);
+    } catch (err) {
+      toast((err && err.message) || 'PNG export failed', 'error');
+    }
+  }
+
+  async function copyPng() {
+    if (!diagram.w) { toast('Nothing to copy yet', 'error'); return; }
+    if (!navigator.clipboard || !window.ClipboardItem) { toast('This browser can’t copy images to the clipboard', 'error'); return; }
+    try {
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': makePng() })]);
+      toast('Image copied');
+    } catch (err) {
+      toast(err && err.name === 'NotAllowedError' ? 'Clipboard access was blocked' : (err && err.message) || 'Couldn’t copy the image', 'error');
+    }
+  }
+
+  async function copyText(text, okMessage) {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast(okMessage);
+    } catch (_) {
+      toast('Clipboard access was blocked', 'error');
+    }
+  }
+
+  function copySvg() {
+    const svg = outEl.querySelector('svg');
+    if (!svg || !diagram.w) { toast('Nothing to copy yet', 'error'); return; }
+    copyText(serializeSvg(svg, diagram.w, diagram.h, exportBackground()), 'SVG markup copied');
+  }
+
+  /* ============================================================
+     APPEARANCE & PREFERENCES
+     ============================================================ */
+  const themeGrid = $('theme-grid');
+  const layersPop = $('pop-layers');
+
+  function paintSwatch(el, theme) {
+    const sw = theme.swatch || {};
+    el.style.setProperty('--sw-bg', theme.dark ? '#0a0d11' : '#ffffff');
+    el.style.setProperty('--sw-fill', sw.fill || (theme.dark ? '#1f2630' : '#eceff4'));
+    el.style.setProperty('--sw-stroke', sw.stroke || (theme.dark ? '#8a94a2' : '#8f96a3'));
+    el.style.setProperty('--sw-edge', sw.edge || sw.stroke || (theme.dark ? '#8a94a2' : '#8f96a3'));
+  }
+
+  function paintThemeSwatches() {
+    for (const btn of themeGrid.children) paintSwatch(btn.firstElementChild, THEME_BY_ID.get(btn.dataset.theme));
+    paintSwatch($('style-swatch'), THEME_BY_ID.get(state.theme));
+  }
+
+  // Sample each theme's real node and edge colours from a tiny render, once. Samples are
+  // queued one at a time so a diagram render requested meanwhile never waits behind them all.
+  let swatchesRequested = false;
+  async function sampleSwatches() {
+    if (swatchesRequested || !hasMermaid) return;
+    swatchesRequested = true;
+    const usable = (c) => (typeof c === 'string' && /^(?:rgb|#|hsl|color)/.test(c) && !/^rgba\(0, 0, 0, 0\)$/.test(c) ? c : null);
+    const current = THEME_BY_ID.get(state.theme);
+    for (const theme of [current, ...THEMES.filter((t) => t !== current)]) {
+      try {
+        await enqueue(async () => {
+          const id = 'ms-sw-' + theme.id;
+          const src = 'flowchart LR\n  A[A] --> B[B]';
+          applyConfig({ theme: theme.id, layout: 'layered' });
+          let markup;
+          try { markup = (await mermaid.render(id, src)).svg; }
+          finally { cleanupRenderNodes(id); }
+          const host = document.createElement('div');
+          host.style.cssText = 'position:fixed;left:-9999px;top:0;visibility:hidden;pointer-events:none';
+          host.innerHTML = markup;
+          document.body.appendChild(host);
+          const shape = host.querySelector('.node rect, .node polygon, .node path');
+          const edge = host.querySelector('.flowchart-link, .edgePaths path');
+          const shapeStyle = shape ? getComputedStyle(shape) : null;
+          const edgeStyle = edge ? getComputedStyle(edge) : null;
+          theme.swatch = {
+            fill: shapeStyle && usable(shapeStyle.fill),
+            stroke: shapeStyle && usable(shapeStyle.stroke),
+            edge: edgeStyle && usable(edgeStyle.stroke)
+          };
+          host.remove();
+        });
+        paintThemeSwatches();
+      } catch (_) { /* keep the neutral fallback swatch */ }
+      await new Promise((resolve) => setTimeout(resolve, 40));
+    }
+  }
+
+  // The layers of the page shown, top layer first as draw.io lists them. The eye says which are shown.
+  function fillLayersPop() {
+    $('layers-list').innerHTML = drawio.layers.map((l) =>
+      `<button class="mi" type="button" role="menuitemcheckbox" aria-checked="${l.visible}" data-layer="${esc(l.id)}">`
+      + `${icon(l.visible ? 'eye' : 'eye-off')}<span class="mi-name">${esc(l.name)}</span></button>`
+    ).reverse().join('');
+  }
+
+  // What a draw.io file adds to the canvas: a tab for each page and a button for its layers.
+  let pageTabsKey = '';
+  function syncDrawioControls() {
+    const on = docKind === 'drawio';
+    const paged = drawio.pages.length > 1;
+    const layered = drawio.layers.length > 1;
+    canvasEl.dataset.kind = docKind;
+    $('btn-expand').hidden = !on || !drawio.compressed;
+    $('pagebar').hidden = !on || (!paged && !layered);
+
+    const tabs = $('page-tabs');
+    tabs.hidden = !paged;
+    $('pagebar-sep').hidden = !paged || !layered;
+    // Written again only when the pages or the choice change, so typing doesn't disturb them.
+    const key = paged ? state.drawioPage + '\n' + drawio.pages.map((p) => p.name).join('\n') : '';
+    if (key !== pageTabsKey) {
+      pageTabsKey = key;
+      const focused = tabs.contains(document.activeElement);
+      tabs.innerHTML = paged ? drawio.pages.map((p, i) =>
+        `<button type="button" role="tab" aria-selected="${i === state.drawioPage}" tabindex="${i === state.drawioPage ? 0 : -1}" data-page="${i}">${esc(p.name)}</button>`
+      ).join('') : '';
+      const current = tabs.children[state.drawioPage];
+      if (current) {
+        const left = current.offsetLeft - tabs.offsetLeft;
+        tabs.scrollLeft = clamp(tabs.scrollLeft, left + current.offsetWidth - tabs.clientWidth, left);
+        if (focused) current.focus({ preventScroll: true });
+      }
+    }
+
+    const shown = drawio.layers.filter((l) => l.visible).length;
+    const btn = $('btn-layers');
+    btn.hidden = !layered;
+    btn.classList.toggle('is-partial', shown < drawio.layers.length);
+    $('layers-count').textContent = shown < drawio.layers.length ? `${shown}/${drawio.layers.length}` : String(drawio.layers.length);
+    if (pop && pop.el === layersPop) {
+      if ($('pagebar').hidden || btn.hidden) closePopover();
+      else fillLayersPop();
+    }
+  }
+
+  // The button on the drawing for how it is drawn, and what it opens. Each engine leaves
+  // something else to choose: Mermaid a theme and a layout, PlantUML a theme, Graphviz a
+  // layout engine. A draw.io file brings its styling with it, and has its pages and layers
+  // below the drawing instead.
+  const stylePop = $('pop-style');
+  const STYLE_KINDS = {
+    mermaid: { tip: 'Mermaid theme and layout', label: 'Mermaid appearance' },
+    plantuml: { tip: 'PlantUML theme', label: 'PlantUML theme', icon: 'drop' },
+    dot: { tip: 'Graphviz layout engine', label: 'Graphviz layout engine', icon: 'tree' }
+  };
+  // The layout a graph is drawn with: its own, if it names one, or else the one chosen here.
+  const dotEngineShown = (src) => {
+    const own = dotLayout(src);
+    return own ? chosen(GRAPHVIZ_ENGINES, own.toLowerCase()) || own : chosen(GRAPHVIZ_ENGINES, state.graphvizEngine);
+  };
+
+  function syncStyleButton() {
+    const kind = STYLE_KINDS[docKind];
+    const btn = $('btn-style');
+    const changed = btn.dataset.kind !== docKind;
+    btn.hidden = !kind;
+    btn.dataset.kind = docKind;
+    if (changed && pop && pop.el === stylePop) closePopover();
+    if (!kind) return;
+    if (changed) {
+      btn.dataset.tip = kind.tip;
+      stylePop.setAttribute('aria-label', kind.label);
+      $('style-swatch').hidden = !!kind.icon;
+      $('style-icon').hidden = !kind.icon;
+      if (kind.icon) $('style-icon-use').setAttribute('href', '#i-' + kind.icon);
+      for (const name of Object.keys(STYLE_KINDS)) $('style-' + name).hidden = name !== docKind;
+    }
+    const src = code.value;
+    const name = docKind === 'plantuml' ? plantumlTheme(src) || 'Theme'
+      : docKind === 'dot' ? dotEngineShown(src)
+      : THEME_BY_ID.get(state.theme).label;
+    if ($('style-name').textContent !== name) $('style-name').textContent = name;
+    if (docKind === 'mermaid') paintSwatch($('style-swatch'), THEME_BY_ID.get(state.theme));
+    if (pop && pop.el === stylePop) fillStylePop();
+  }
+
+  // PlantUML's themes, as choices: its own look first. Their names come with the engine's themes
+  // file, so until that has loaded the list says that it is on its way.
+  function fillPlantumlThemes() {
+    const grid = $('puml-themes');
+    const names = plantumlThemes();
+    const now = plantumlTheme(code.value) || '';
+    if (!names.length) {
+      grid.innerHTML = '<p class="pop-hint">Loading PlantUML’s themes…</p>';
+      loadPlantumlThemes().then(
+        () => { if (plantumlThemes().length && pop && pop.el === stylePop && docKind === 'plantuml') openPopover(stylePop, $('btn-style'), stylePopOptions); },
+        () => { grid.innerHTML = '<p class="pop-hint">PlantUML’s themes could not be loaded.</p>'; }
+      );
+      return;
+    }
+    // Written once, and ticked again after that, so the list keeps its place while themes are tried.
+    if (grid.dataset.names !== names.join('|')) {
+      grid.dataset.names = names.join('|');
+      grid.innerHTML = ['', ...names].map((name) =>
+        `<button type="button" class="theme-opt is-plain" role="radio" data-name="${esc(name)}"><span>${esc(name || 'Default')}</span></button>`
+      ).join('');
+    }
+    for (const btn of grid.children) btn.setAttribute('aria-checked', String(btn.dataset.name === now));
+  }
+
+  // Graphviz's layout engines, as choices, and a note when the graph has chosen for itself.
+  function fillDotEngines() {
+    const own = dotLayout(code.value);
+    const now = own ? own.toLowerCase() : state.graphvizEngine;
+    for (const btn of $('dot-engines').children) btn.setAttribute('aria-checked', String(btn.dataset.value === now));
+    const note = $('dot-note');
+    note.hidden = !own;
+    if (own) note.textContent = `This graph sets its own layout (“${own}”) in its source. It overrides the choice here.`;
+  }
+
+  function fillStylePop() {
+    if (docKind === 'plantuml') { fillPlantumlThemes(); return; }
+    if (docKind === 'dot') { fillDotEngines(); return; }
+    const fromSource = sourceTheme(code.value);
+    const note = $('theme-note');
+    note.hidden = !fromSource;
+    if (fromSource) note.textContent = `This diagram sets its own theme (“${fromSource}”) in its source. It overrides the choice here, and the canvas is as light or dark as that theme.`;
+  }
+  const stylePopOptions = {
+    align: 'end',
+    beforeOpen: () => {
+      if (docKind === 'mermaid') sampleSwatches();
+      fillStylePop();
+    },
+    // PlantUML's themes are a long list: it opens with the theme in use in the middle of it.
+    afterOpen: () => {
+      const grid = $('puml-themes');
+      const now = docKind === 'plantuml' ? grid.querySelector('[aria-checked="true"]') : null;
+      if (now) grid.scrollTop = now.offsetTop - grid.offsetTop - (grid.clientHeight - now.offsetHeight) / 2;
+    }
+  };
+
+  function syncControls() {
+    syncSegs();
+    syncStyleButton();
+    syncDrawioControls();
+    for (const btn of themeGrid.children) {
+      btn.hidden = !themeOffered(THEME_BY_ID.get(btn.dataset.theme));
+      btn.setAttribute('aria-checked', String(btn.dataset.theme === state.theme));
+    }
+    $('font-label').textContent = String(state.fontSize);
+    $('sw-wrap').setAttribute('aria-checked', String(state.wrap));
+    const other = state.uiTheme === 'dark' ? 'light' : 'dark';
+    $('theme-icon').setAttribute('href', other === 'light' ? '#i-sun' : '#i-moon');
+    $('btn-theme').dataset.tip = `Switch to ${other}`;
+    $('btn-theme').setAttribute('aria-label', `Switch to ${other}`);
+  }
+
+  function restyleDiagram() {
+    syncControls();
+    persist();
+    renderDiagram();
+  }
+  // The choice is kept for its own mode. The other mode takes the same design, if there is one.
+  function setTheme(id) {
+    const mode = themeMode(THEME_BY_ID.get(id));
+    state.themes[mode] = id;
+    if (THEME_PAIRS[id]) state.themes[mode === 'dark' ? 'light' : 'dark'] = THEME_PAIRS[id];
+    restyleDiagram();
+  }
+  function setEngine(v) { state.engine = v; restyleDiagram(); }
+  function setGrid(v) { state.grid = v; applyCanvasLook(); syncControls(); persist(); }
+  function setPngScale(v) { state.pngScale = v; updateExportMeta(); syncControls(); persist(); }
+  function setExportBg(v) { state.exportBg = v; updateExportMeta(); syncControls(); persist(); }
+
+  // The one light/dark switch. The diagram is drawn again: a Mermaid one in the theme kept for
+  // the new mode, a draw.io one in its own light or dark colours.
+  function setUiTheme(mode) {
+    if (mode === state.uiTheme) return;
+    state.uiTheme = mode;
+    document.documentElement.setAttribute('data-ui-theme', state.uiTheme);
+    restyleDiagram();
+  }
+  const toggleUiTheme = () => setUiTheme(state.uiTheme === 'dark' ? 'light' : 'dark');
+
+  function setFontSize(size) {
+    state.fontSize = clamp(Math.round(size * 2) / 2, FONT_MIN, FONT_MAX);
+    applyTypography();
+    syncControls();
+    persist();
+  }
+
+  function toggleWrap() {
+    state.wrap = !state.wrap;
+    applyTypography();
+    syncControls();
+    persist();
+  }
+
+  /* ============================================================
+     TEMPLATE GALLERY
+     ============================================================ */
+  const tplModal = $('modal-templates');
+  const tplGrid = $('tpl-grid');
+  const tplSearch = $('tpl-search');
+  const thumbCache = new Map();   // template id -> svg markup (null when it failed)
+  let thumbKey = '';
+  let thumbGen = 0;
+
+  function paintThumb(id) {
+    if (!thumbCache.has(id)) return;
+    const box = tplGrid.querySelector(`[data-tpl="${id}"] .tpl-thumb`);
+    if (!box) return;
+    const made = thumbCache.get(id);
+    box.classList.remove('is-loading');
+    if (!made) { box.innerHTML = icon('image'); return; }
+    // Mermaid gives markup. The draw.io viewer gives an element, whose style says light or dark.
+    if (typeof made === 'string') {
+      box.innerHTML = made;
+      box.querySelector('svg').removeAttribute('style');
+    } else {
+      box.replaceChildren(made.cloneNode(true));
+    }
+    const svg = box.querySelector('svg');
+    svg.setAttribute('width', '100%');
+    svg.setAttribute('height', '100%');
+    svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+    svg.setAttribute('aria-hidden', 'true');
+  }
+
+  function matchingTemplates() {
+    const q = tplSearch.value.trim().toLowerCase();
+    return TEMPLATES.filter((t) => !q || `${t.title} ${t.tag} ${t.desc}`.toLowerCase().includes(q));
+  }
+
+  function renderTemplateGrid() {
+    const list = matchingTemplates();
+    if (!list.length) {
+      tplGrid.innerHTML = `<div class="tpl-none">No templates match “${esc(tplSearch.value.trim())}”</div>`;
+      return;
+    }
+    tplGrid.innerHTML = list.map((t) =>
+      `<button type="button" class="tpl" data-tpl="${t.id}" data-kind="${t.kind || 'mermaid'}">`
+      + '<span class="tpl-thumb is-loading"></span>'
+      + `<span class="tpl-meta"><span class="tpl-top"><span class="tpl-title">${esc(t.title)}</span><span class="tpl-tag">${esc(t.tag)}</span></span>`
+      + `<span class="tpl-desc">${esc(t.desc)}</span></span></button>`
+    ).join('');
+    for (const t of list) paintThumb(t.id);
+  }
+
+  // Render previews one at a time; closing the gallery cancels whatever is still pending.
+  async function loadThumbs() {
+    const gen = ++thumbGen;
+    for (const t of TEMPLATES) {
+      if (thumbCache.has(t.id)) continue;
+      if (t.kind === 'drawio') {
+        let drawing = null;
+        try {
+          await loadDrawio();
+          if (gen !== thumbGen) return;
+          drawing = drawDrawio(t.code, 0, state.uiTheme, null).svg;
+        } catch (_) { /* the card keeps its placeholder */ }
+        if (gen !== thumbGen) return;
+        thumbCache.set(t.id, drawing);
+        paintThumb(t.id);
+        continue;
+      }
+      if (t.kind === 'plantuml') {
+        let drawing = null;
+        try {
+          const markup = await drawPlantuml(await loadPlantuml(), t.code, state.uiTheme === 'dark', () => gen !== thumbGen);
+          if (!plantumlProblem(markup)) drawing = engineSvg(markup, 'PlantUML');
+        } catch (_) { /* the card keeps its placeholder */ }
+        if (gen !== thumbGen) return;
+        thumbCache.set(t.id, drawing);
+        paintThumb(t.id);
+        continue;
+      }
+      if (t.kind === 'dot') {
+        let drawing = null;
+        try {
+          drawing = drawDot(await loadGraphviz(), t.code, 'dot', state.uiTheme === 'dark').svg || null;
+        } catch (_) { /* the card keeps its placeholder */ }
+        if (gen !== thumbGen) return;
+        thumbCache.set(t.id, drawing);
+        paintThumb(t.id);
+        continue;
+      }
+      if (!hasMermaid) continue;
+      const id = `ms-thumb-${gen}-${t.id}`;
+      let markup = null;
+      try {
+        markup = await enqueue(async () => {
+          if (gen !== thumbGen) throw CANCELLED;
+          applyConfig();
+          try { return (await mermaid.render(id, t.code)).svg; }
+          finally { cleanupRenderNodes(id); }
+        });
+      } catch (err) {
+        if (err === CANCELLED) return;
+      }
+      if (gen !== thumbGen) return;
+      thumbCache.set(t.id, markup);
+      paintThumb(t.id);
+    }
+  }
+
+  function closeTemplates() {
+    thumbGen++;
+    closeModal(tplModal);
+  }
+
+  function openTemplates() {
+    if (modals.length) return;
+    const key = [state.uiTheme, state.theme, state.engine].join('|');
+    if (key !== thumbKey) { thumbCache.clear(); thumbKey = key; }
+    tplSearch.value = '';
+    renderTemplateGrid();
+    openModal(tplModal, tplSearch, closeTemplates);
+    tplGrid.scrollTop = 0;
+    loadThumbs();
+  }
+
+  async function useTemplate(t) {
+    if (!(await confirmDiscard(`Loading the “${t.title}” template`))) return;
+    closeTemplates();
+    loadDocument(t.code, t.id + KIND_EXT[t.kind || 'mermaid'], null, false);
+    code.focus({ preventScroll: true });
+    toast(`Loaded “${t.title}”`, 'info');
+  }
+
+  tplSearch.addEventListener('input', renderTemplateGrid);
+  tplSearch.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      const [first] = matchingTemplates();
+      if (first) useTemplate(first);
+    } else if (e.key === 'ArrowDown') {
+      const card = tplGrid.querySelector('.tpl');
+      if (card) { e.preventDefault(); card.focus(); }
+    }
+  });
+  tplGrid.addEventListener('click', (e) => {
+    const card = e.target instanceof Element ? e.target.closest('.tpl') : null;
+    const t = card && TEMPLATES.find((x) => x.id === card.dataset.tpl);
+    if (t) useTemplate(t);
+  });
+  $('tpl-close').addEventListener('click', closeTemplates);
+
+  /* ============================================================
+     ABOUT
+     ============================================================ */
+  const aboutModal = $('modal-about');
+  $('about-version').textContent = 'Version ' + VERSION;
+  const closeAbout = () => closeModal(aboutModal);
+  function openAbout() {
+    if (modals.length) return;
+    openModal(aboutModal, $('about-close'), closeAbout);
+  }
+  // The build puts the licence texts in the page; the sources keep them in files.
+  function showLicenses() {
+    const own = $('license');
+    const others = $('third-party-notices');
+    if (!own || !others) { toast('See LICENSE and app/third-party in the project folder', 'info'); return; }
+    const text = `allograph\n\n${own.textContent.trim()}\n\n\n${others.textContent.trim()}\n`;
+    const url = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }));
+    window.open(url, '_blank', 'noopener');
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  }
+  $('about-btn').addEventListener('click', openAbout);
+  $('about-close').addEventListener('click', closeAbout);
+  $('about-licenses').addEventListener('click', showLicenses);
+
+  /* ============================================================
+     COMMANDS & PALETTE
+     ============================================================ */
+  // What the editor can be told to do. The menus, the command palette and the list of keyboard
+  // shortcuts are all written from this list.
+  //   title    its name in the palette             menu     its name in a menu, where that is shorter
+  //   keys     its keyboard shortcut               when     false: it has no place in this document
+  //   enabled  false: it can't run just now        active   a choice: whether it is on (`radio`: one of several)
+  //   keep     its menu stays open after it runs   palette  false: the palette leaves it out
+  const COMMANDS = [
+    { id: 'file.new', group: 'File', title: 'New Mermaid diagram', keys: 'Alt+N', run: newFile },
+    { id: 'file.newDrawio', group: 'File', title: 'New draw.io diagram', run: newDrawioFile },
+    { id: 'file.newPlantuml', group: 'File', title: 'New PlantUML diagram', run: newPlantumlFile },
+    { id: 'file.newDot', group: 'File', title: 'New Graphviz graph', run: newDotFile },
+    { id: 'file.templates', group: 'File', title: 'Browse templates…', menu: 'New from template…', run: openTemplates },
+    { id: 'file.open', group: 'File', title: 'Open file…', menu: 'Open…', sub: '.mmd, .puml, .dot, .md, .drawio, .drawio.svg, .drawio.png', keys: 'Mod+O', run: openFile },
+    { id: 'file.save', group: 'File', title: 'Save', keys: 'Mod+S', run: saveFile },
+    { id: 'file.saveAs', group: 'File', title: 'Save as…', keys: 'Mod+Shift+S', run: saveFileAs },
+    { id: 'file.rename', group: 'File', title: 'Rename', menu: 'Rename…', keys: 'F2', run: startRename },
+    { id: 'file.revert', group: 'File', title: 'Revert to saved', run: revertFile, enabled: isDirty },
+    { id: 'file.toDrawio', group: 'File', title: 'Convert to draw.io', sub: 'Opens this Mermaid diagram as draw.io shapes', run: () => convertToDrawio('dagre'), when: docIsMermaid },
+    { id: 'file.toDrawioElk', group: 'File', title: 'Convert to draw.io, laid out by ELK', menu: 'Convert to draw.io (ELK layout)', sub: 'The same, with draw.io’s ELK placing the shapes', run: () => convertToDrawio('elk'), when: docIsMermaid },
+    { id: 'file.toMermaid', group: 'File', title: 'Convert to Mermaid', sub: 'Opens this page as a Mermaid flowchart', run: convertToMermaid, when: docIsDrawio },
+
+    { id: 'export.svg', group: 'Export', title: 'Download SVG', run: exportSvg },
+    { id: 'export.png', group: 'Export', title: 'Download PNG', run: exportPng },
+    { id: 'export.copyPng', group: 'Export', title: 'Copy diagram as image', menu: 'Copy as image', run: copyPng },
+    { id: 'export.copySvg', group: 'Export', title: 'Copy SVG markup', run: copySvg },
+    { id: 'export.copySource', group: 'Export', title: 'Copy source', run: () => copyText(code.value, 'Source copied') },
+
+    // Undo and redo are the browser's own, so the editor can't tell whether there is anything to undo.
+    { id: 'edit.undo', group: 'Edit', title: 'Undo', keys: 'Mod+Z', run: () => editorCommand('undo'), palette: false },
+    { id: 'edit.redo', group: 'Edit', title: 'Redo', keys: isMac ? 'Mod+Shift+Z' : 'Mod+Y', run: () => editorCommand('redo'), palette: false },
+    { id: 'edit.cut', group: 'Edit', title: 'Cut', keys: 'Mod+X', run: () => editorCommand('cut'), palette: false },
+    { id: 'edit.copy', group: 'Edit', title: 'Copy', keys: 'Mod+C', run: () => editorCommand('copy'), palette: false },
+    { id: 'edit.paste', group: 'Edit', title: 'Paste', keys: 'Mod+V', run: pasteIntoEditor, palette: false },
+    { id: 'edit.selectAll', group: 'Edit', title: 'Select all', keys: 'Mod+A', run: () => { code.focus({ preventScroll: true }); code.select(); }, palette: false },
+    { id: 'edit.find', group: 'Edit', title: 'Find in the source', menu: 'Find…', keys: 'Mod+F', run: openFind },
+    { id: 'edit.findNext', group: 'Edit', title: 'Find next', keys: 'F3', run: () => (findBar.hidden ? openFind() : runFind(1)) },
+    { id: 'edit.findPrev', group: 'Edit', title: 'Find previous', keys: 'Shift+F3', run: () => (findBar.hidden ? openFind() : runFind(-1)) },
+    { id: 'edit.comment', group: 'Edit', title: 'Toggle comment', keys: 'Mod+/', run: editorActions.toggleComment },
+    { id: 'edit.moveUp', group: 'Edit', title: 'Move line up', keys: 'Alt+Up', run: () => editorActions.moveLines(-1) },
+    { id: 'edit.moveDown', group: 'Edit', title: 'Move line down', keys: 'Alt+Down', run: () => editorActions.moveLines(1) },
+    { id: 'edit.duplicate', group: 'Edit', title: 'Duplicate line', keys: 'Shift+Alt+Down', run: () => editorActions.duplicateLines(1) },
+
+    ...LAYOUTS.map((l) => ({
+      id: 'view.' + l.value, group: 'View', title: 'Layout: ' + l.label, menu: l.label, keys: l.keys,
+      run: () => setLayout(l.value), active: () => state.layout === l.value, radio: true
+    })),
+    { id: 'view.zoomIn', group: 'View', title: 'Zoom in', run: () => zoomBy(1.25), enabled: () => hasDiagram },
+    { id: 'view.zoomOut', group: 'View', title: 'Zoom out', run: () => zoomBy(0.8), enabled: () => hasDiagram },
+    { id: 'view.actual', group: 'View', title: 'Zoom to 100%', run: zoomActual, enabled: () => hasDiagram },
+    { id: 'view.fit', group: 'View', title: 'Zoom to fit', keys: 'Alt+0', run: () => fitView({ cap: 4 }), enabled: () => hasDiagram },
+    { id: 'view.uiTheme', group: 'View', title: 'Switch between light and dark', run: toggleUiTheme },
+    { id: 'view.light', group: 'View', title: 'Light', run: () => setUiTheme('light'), active: () => state.uiTheme === 'light', radio: true, palette: false },
+    { id: 'view.dark', group: 'View', title: 'Dark', run: () => setUiTheme('dark'), active: () => state.uiTheme === 'dark', radio: true, palette: false },
+    { id: 'view.wrap', group: 'View', title: 'Toggle word wrap', menu: 'Word wrap', keys: 'Alt+Z', run: toggleWrap, active: () => state.wrap },
+    { id: 'view.fontUp', group: 'View', title: 'Increase editor font size', menu: 'Larger', run: () => setFontSize(state.fontSize + 1), enabled: () => state.fontSize < FONT_MAX, keep: true },
+    { id: 'view.fontDown', group: 'View', title: 'Decrease editor font size', menu: 'Smaller', run: () => setFontSize(state.fontSize - 1), enabled: () => state.fontSize > FONT_MIN, keep: true },
+    { id: 'view.fontReset', group: 'View', title: 'Reset editor font size', menu: 'Reset', run: () => setFontSize(FONT_DEFAULT), enabled: () => state.fontSize !== FONT_DEFAULT, keep: true },
+    { id: 'view.palette', group: 'View', title: 'Command palette…', keys: 'Mod+K', run: openPalette, palette: false },
+
+    // For a draw.io file: its pages, and its XML when the pages are stored packed.
+    { id: 'drawio.nextPage', group: 'draw.io', title: 'Next page', keys: 'Alt+PageDown', run: () => setDrawioPage(state.drawioPage + 1), when: docIsDrawio, enabled: () => drawio.pages.length > 1 },
+    { id: 'drawio.prevPage', group: 'draw.io', title: 'Previous page', keys: 'Alt+PageUp', run: () => setDrawioPage(state.drawioPage - 1), when: docIsDrawio, enabled: () => drawio.pages.length > 1 },
+    { id: 'drawio.expand', group: 'draw.io', title: 'Expand and indent the XML', sub: 'Unpacks compressed pages so you can edit them', run: expandDrawio, when: docIsDrawio },
+
+    ...THEMES.map((t) => ({
+      id: 'theme.' + t.id, group: 'Diagram', title: 'Theme: ' + t.label, menu: t.label, swatch: t,
+      run: () => setTheme(t.id), active: () => state.theme === t.id, radio: true, when: () => docIsMermaid() && themeOffered(t)
+    })),
+    ...MERMAID_LAYOUTS.map((o) => ({
+      id: 'engine.' + o.value, group: 'Diagram', title: 'Layout engine: ' + o.label, menu: o.label,
+      run: () => setEngine(o.value), active: () => state.engine === o.value, radio: true, when: docIsMermaid
+    })),
+    ...GRAPHVIZ_ENGINES.map((o) => ({
+      id: 'graphviz.' + o.value, group: 'Diagram', title: 'Graphviz layout: ' + o.label, menu: o.label, sub: o.note, note: o.note,
+      run: () => setGraphvizEngine(o.value), active: () => state.graphvizEngine === o.value, radio: true,
+      when: () => kindOf(code.value) === 'dot' && !dotLayout(code.value)
+    })),
+    ...GRIDS.map((o) => ({ id: 'grid.' + o.value, group: 'Canvas', title: 'Grid: ' + o.label, menu: o.label, run: () => setGrid(o.value), active: () => state.grid === o.value, radio: true })),
+
+    ...TEMPLATES.map((t) => ({ id: 'template.' + t.id, group: 'Templates', title: 'Template: ' + t.title, sub: t.tag, run: () => useTemplate(t) })),
+
+    { id: 'help.keys', group: 'Help', title: 'Keyboard shortcuts', run: openShortcuts },
+    { id: 'help.source', group: 'Help', title: 'Source code on GitHub', run: () => window.open($('about-source').href, '_blank', 'noopener') },
+    { id: 'help.licenses', group: 'Help', title: 'Licences', run: showLicenses },
+    { id: 'help.about', group: 'Help', title: 'About allograph', sub: 'Licence and source code', run: openAbout }
+  ];
+  const COMMAND_BY_ID = new Map(COMMANDS.map((c) => [c.id, c]));
+
+  // A command as a row of a menu, or nothing where it has no place in this document.
+  function cmdRow(id, more) {
+    const c = COMMAND_BY_ID.get(id);
+    if (c.when && !c.when()) return null;
+    return {
+      label: c.menu || c.title, keys: c.keys, note: c.note, swatch: c.swatch, run: c.run, keep: c.keep, radio: c.radio,
+      checked: c.active ? c.active() : undefined, disabled: !!c.enabled && !c.enabled(), ...more
+    };
+  }
+  const cmdRows = (...ids) => ids.map((id) => (id === '-' ? { sep: true } : cmdRow(id)));
+  const chosen = (list, value) => (list.find((o) => o.value === value) || {}).label;
+
+  // The menus of the bar. A row with `items` opens a menu of its own, and says on its line what
+  // is chosen in it.
+  const MENUS = [
+    { label: 'File', items: () => [
+      ...cmdRows('file.new', 'file.newPlantuml', 'file.newDot', 'file.newDrawio', 'file.templates', '-', 'file.open', '-', 'file.save', 'file.saveAs', 'file.rename', 'file.revert', '-', 'file.toDrawio', 'file.toDrawioElk', 'file.toMermaid', '-'),
+      { label: 'Export', items: () => [
+        cmdRow('export.svg', { note: 'vector' }),
+        cmdRow('export.png', { note: diagram.w ? (({ width, height }) => `${width} × ${height}`)(pngPlan(diagram.w, diagram.h)) : '' }),
+        ...cmdRows('-', 'export.copyPng', 'export.copySvg', 'export.copySource', '-'),
+        { label: 'PNG scale', note: state.pngScale + '×', items: () => [1, 2, 3, 4].map((n) => ({ label: n + '×', checked: state.pngScale === n, radio: true, run: () => setPngScale(n) })) },
+        { label: 'Background', note: chosen(EXPORT_BACKGROUNDS, state.exportBg), items: () => EXPORT_BACKGROUNDS.map((o) => ({ label: o.label, checked: state.exportBg === o.value, radio: true, run: () => setExportBg(o.value) })) }
+      ] }
+    ] },
+    { label: 'Edit', items: () => cmdRows(
+      'edit.undo', 'edit.redo', '-', 'edit.cut', 'edit.copy', 'edit.paste', 'edit.selectAll', '-',
+      'edit.find', 'edit.findNext', 'edit.findPrev', '-',
+      'edit.comment', 'edit.moveUp', 'edit.moveDown', 'edit.duplicate', '-', 'drawio.expand'
+    ) },
+    { label: 'View', items: () => [
+      { head: 'Layout' },
+      ...cmdRows(...LAYOUTS.map((l) => 'view.' + l.value), '-', 'view.zoomIn', 'view.zoomOut', 'view.actual', 'view.fit', '-'),
+      { label: 'Canvas grid', note: chosen(GRIDS, state.grid), items: () => cmdRows(...GRIDS.map((o) => 'grid.' + o.value)) },
+      { label: 'Editor text', items: () => [{ head: `Size ${state.fontSize}` }, ...cmdRows('view.fontUp', 'view.fontDown', 'view.fontReset', '-', 'view.wrap')] },
+      { label: 'Appearance', note: state.uiTheme === 'dark' ? 'Dark' : 'Light', items: () => cmdRows('view.light', 'view.dark') },
+      ...cmdRows('-', 'view.palette')
+    ] },
+    { label: 'Help', items: () => cmdRows('help.keys', '-', 'help.source', 'help.licenses', '-', 'help.about') }
+  ];
+
+  // What belongs to the kind of diagram in the editor: how Mermaid draws, the theme a PlantUML
+  // diagram names, how Graphviz lays a graph out, or the pages and layers of a draw.io file. It
+  // is on the drawing: a button and tabs there, and these rows in the menu of a right click on
+  // it. The menus of the bar stay the same whatever is open, so it is in none of them.
+  const diagramRows = () => (docKind === 'dot' ? [
+    dotLayout(code.value)
+      ? { label: 'Layout engine', note: `${dotLayout(code.value)}, set in the graph`, disabled: true }
+      : {
+        label: 'Layout engine', note: chosen(GRAPHVIZ_ENGINES, state.graphvizEngine),
+        items: () => cmdRows(...GRAPHVIZ_ENGINES.map((o) => 'graphviz.' + o.value))
+      }
+  ] : docKind === 'plantuml' ? [
+    {
+      label: 'Theme', note: plantumlTheme(code.value) || 'Default', disabled: !plantumlThemes().length,
+      items: () => [
+        { label: 'Default', checked: !plantumlTheme(code.value), radio: true, run: () => setPlantumlTheme(null) },
+        { sep: true },
+        ...plantumlThemes().map((name) => ({ label: name, checked: plantumlTheme(code.value) === name, radio: true, run: () => setPlantumlTheme(name) }))
+      ]
+    }
+  ] : docKind === 'drawio' ? [
+    ...cmdRows('drawio.nextPage', 'drawio.prevPage', '-'),
+    {
+      label: 'Page', note: (drawio.pages[state.drawioPage] || {}).name, disabled: !drawio.pages.length,
+      items: () => drawio.pages.map((p, i) => ({ label: p.name, checked: i === state.drawioPage, radio: true, run: () => setDrawioPage(i) }))
+    },
+    {
+      // The top layer first, as draw.io lists them.
+      label: 'Layers', note: `${drawio.layers.filter((l) => l.visible).length} of ${drawio.layers.length}`, disabled: !drawio.layers.length,
+      items: () => drawio.layers.map((l) => ({ label: l.name, checked: l.visible, keep: true, run: () => toggleLayer(l.id) })).reverse()
+    },
+    ...cmdRows('-', 'drawio.expand')
+  ] : [
+    { label: 'Theme', note: THEME_BY_ID.get(state.theme).label, items: () => cmdRows(...THEMES.map((t) => 'theme.' + t.id)) },
+    { label: 'Layout engine', note: chosen(MERMAID_LAYOUTS, state.engine), items: () => cmdRows(...MERMAID_LAYOUTS.map((o) => 'engine.' + o.value)) }
+  ]);
+
+  // The menu of a right click on the canvas: the view, getting the drawing out, and what its
+  // kind of diagram leaves to choose.
+  const canvasMenu = () => [
+    ...cmdRows('view.fit', 'view.actual', 'view.zoomIn', 'view.zoomOut', '-', 'export.copyPng', 'export.copySvg', '-', 'export.svg', 'export.png', '-'),
+    ...diagramRows()
+  ];
+
+  // Every keyboard shortcut, in a sheet: those of the commands, and what the canvas and the
+  // editor answer to while the keyboard is in them.
+  const keysModal = $('modal-keys');
+  const closeShortcuts = () => closeModal(keysModal);
+  function openShortcuts() {
+    if (modals.length) return;
+    const groups = new Map();
+    const add = (group, title, ...keys) => groups.set(group, [...(groups.get(group) || []), [title, keys]]);
+    for (const c of COMMANDS) if (c.keys) add(c.group === 'draw.io' ? 'draw.io pages' : c.group, c.title.replace(/…$/, ''), fmtKeys(c.keys));
+    add('View', 'Menu bar', 'F10');
+    add('Canvas', 'Pan', 'Drag', '←↑↓→');
+    add('Canvas', 'Zoom in and out', 'Scroll', '+', '−');
+    add('Canvas', 'Zoom to fit', '0', 'F');
+    add('Canvas', 'Zoom to 100%', '1');
+    add('Canvas', 'Find a shape’s source', 'Click');
+    add('Edit', 'Indent, and take an indent away', 'Tab', fmtKeys('Shift+Tab'));
+    $('keys-grid').innerHTML = [...groups].map(([group, list]) =>
+      `<section class="keys-group"><h3>${esc(group)}</h3>`
+      + list.map(([title, keys]) => `<div class="keys-row"><span>${esc(title)}</span><span>${keys.map((k) => `<kbd>${esc(k)}</kbd>`).join('')}</span></div>`).join('')
+      + '</section>'
+    ).join('');
+    openModal(keysModal, $('keys-close'), closeShortcuts);
+  }
+  $('keys-close').addEventListener('click', closeShortcuts);
+
+  function runCommand(id) {
+    const c = COMMAND_BY_ID.get(id);
+    if (c) c.run();
+  }
+
+  // Substring matches rank first; otherwise fall back to an in-order character match.
+  const WORD_START = /[\s:/(-]/;
+  function fuzzy(query, text) {
+    const q = query.toLowerCase();
+    const t = text.toLowerCase();
+    const at = t.indexOf(q);
+    if (at !== -1) {
+      const idx = [];
+      for (let i = 0; i < q.length; i++) idx.push(at + i);
+      return { score: 1000 + (at === 0 || WORD_START.test(t[at - 1]) ? 100 : 0) - at - t.length * 0.2, idx };
+    }
+    const compact = q.replace(/\s+/g, '');
+    if (!compact) return null;
+    const idx = [];
+    let score = 0;
+    let qi = 0;
+    let last = -2;
+    for (let i = 0; i < t.length && qi < compact.length; i++) {
+      if (t[i] !== compact[qi]) continue;
+      score += (i === last + 1 ? 12 : 3) + (i === 0 || WORD_START.test(t[i - 1]) ? 9 : 0);
+      idx.push(i);
+      last = i;
+      qi++;
+    }
+    return qi === compact.length && score >= compact.length * 5 ? { score: score - t.length * 0.2, idx } : null;
+  }
+
+  function markMatches(text, idx) {
+    if (!idx || !idx.length) return esc(text);
+    const hits = new Set(idx);
+    let out = '';
+    for (let i = 0; i < text.length; i++) out += hits.has(i) ? `<mark>${esc(text[i])}</mark>` : esc(text[i]);
+    return out;
+  }
+
+  const cmdModal = $('modal-cmd');
+  const cmdInput = $('cmd-input');
+  const cmdList = $('cmd-list');
+  let cmdResults = [];
+  let cmdIndex = 0;
+
+  function renderPalette() {
+    const q = cmdInput.value.trim();
+    // Unasked, the file adds its pages, its layers and its first shapes; a search looks through them all.
+    const fromFile = fileCommands();
+    const usable = (c) => c.palette !== false && (!c.when || c.when()) && (!c.enabled || c.enabled());
+    const available = [...COMMANDS.filter(usable), ...(q ? fromFile : fromFile.slice(0, 60))];
+    if (!q) {
+      cmdResults = available.map((c) => ({ c, idx: null }));
+    } else {
+      const scored = [];
+      for (const c of available) {
+        const m = fuzzy(q, c.title);
+        if (m) { scored.push({ c, idx: m.idx, score: m.score }); continue; }
+        const alt = fuzzy(q, `${c.group} ${c.sub || ''}`);
+        if (alt) scored.push({ c, idx: null, score: alt.score - 600 });
+      }
+      scored.sort((a, b) => b.score - a.score);
+      cmdResults = scored.slice(0, 50);
+    }
+    cmdIndex = 0;
+    if (!cmdResults.length) {
+      cmdList.innerHTML = `<div class="cmd-empty">No commands match “${esc(q)}”</div>`;
+      cmdInput.removeAttribute('aria-activedescendant');
+      return;
+    }
+    let html = '';
+    let group = null;
+    cmdResults.forEach(({ c, idx }, i) => {
+      if (!q && c.group !== group) {
+        group = c.group;
+        html += `<div class="cmd-group" role="presentation">${esc(group)}</div>`;
+      }
+      const sub = c.sub || (q ? c.group : '');
+      html += `<button type="button" class="cmd" role="option" id="cmd-opt-${i}" data-i="${i}" tabindex="-1" aria-selected="${i === 0}">`
+        + `<span class="cmd-title">${markMatches(c.title, idx)}</span>`
+        + (sub ? `<span class="cmd-sub">${esc(sub)}</span>` : '')
+        + '<span class="cmd-r">'
+        + (c.active && c.active() ? icon('check', 'ic-sm') : '')
+        + (c.keys ? `<kbd>${esc(fmtKeys(c.keys))}</kbd>` : '')
+        + '</span></button>';
+    });
+    cmdList.innerHTML = html;
+    cmdList.scrollTop = 0;
+    cmdInput.setAttribute('aria-activedescendant', 'cmd-opt-0');
+  }
+
+  function selectCommand(i, scroll) {
+    if (!cmdResults.length) return;
+    const prev = $('cmd-opt-' + cmdIndex);
+    if (prev) prev.setAttribute('aria-selected', 'false');
+    cmdIndex = (i + cmdResults.length) % cmdResults.length;
+    const next = $('cmd-opt-' + cmdIndex);
+    if (!next) return;
+    next.setAttribute('aria-selected', 'true');
+    cmdInput.setAttribute('aria-activedescendant', next.id);
+    if (scroll) {
+      if (cmdIndex === 0) cmdList.scrollTop = 0;
+      else next.scrollIntoView({ block: 'nearest' });
+    }
+  }
+
+  function closePalette() { closeModal(cmdModal); }
+
+  function openPalette() {
+    if (modals.length) return;
+    cmdInput.value = '';
+    renderPalette();
+    openModal(cmdModal, cmdInput, closePalette);
+  }
+
+  function runSelectedCommand() {
+    const hit = cmdResults[cmdIndex];
+    if (!hit) return;
+    closePalette();
+    hit.c.run();
+  }
+
+  cmdInput.addEventListener('input', renderPalette);
+  cmdInput.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); selectCommand(cmdIndex + 1, true); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); selectCommand(cmdIndex - 1, true); }
+    else if (e.key === 'Home' && !cmdInput.value) { e.preventDefault(); selectCommand(0, true); }
+    else if (e.key === 'End' && !cmdInput.value) { e.preventDefault(); selectCommand(cmdResults.length - 1, true); }
+    else if (e.key === 'Enter') { e.preventDefault(); runSelectedCommand(); }
+  });
+  cmdList.addEventListener('pointermove', (e) => {
+    const row = e.target instanceof Element ? e.target.closest('.cmd') : null;
+    if (row && Number(row.dataset.i) !== cmdIndex) selectCommand(Number(row.dataset.i), false);
+  });
+  cmdList.addEventListener('click', (e) => {
+    const row = e.target instanceof Element ? e.target.closest('.cmd') : null;
+    if (!row) return;
+    cmdIndex = Number(row.dataset.i);
+    runSelectedCommand();
+  });
+
+  /* ============================================================
+     WIRING
+     ============================================================ */
+  // The titles of the menu bar. The first one takes the Tab key; the arrow keys move along the rest.
+  menubarEl.innerHTML = MENUS.map((m, i) =>
+    `<button type="button" role="menuitem" aria-haspopup="menu" aria-expanded="false" tabindex="${i ? -1 : 0}">${esc(m.label)}</button>`
+  ).join('');
+  // The search field sits in the middle of the window while there is room to give the two
+  // sides of the bar the same width; in less room it keeps its width and gives up the middle.
+  const barSides = [menubarEl.parentNode, $('btn-theme').parentNode];
+  const balanceBar = () => {
+    const left = barSides[0].offsetWidth;
+    barSides[1].style.minWidth = window.innerWidth >= left * 2 + 260 ? left + 'px' : '';
+  };
+  // Watched as a size, not as a resize of the window: so it is right in the same frame.
+  const barWatch = new ResizeObserver(balanceBar);
+  barWatch.observe(barSides[0]);
+  barWatch.observe(barSides[0].parentNode);
+  docBtn.addEventListener('click', startRename);
+  // A right click on the canvas: its own menu, in place of the browser's.
+  viewportEl.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    openMenuAt(e.clientX, e.clientY, canvasMenu, 'Canvas');
+  });
+
+  bindPopover($('btn-export'), $('pop-export'), { align: 'end', beforeOpen: updateExportMeta });
+  bindPopover($('btn-text'), $('pop-text'), { align: 'end' });
+  bindPopover($('btn-style'), stylePop, stylePopOptions);
+  // A PlantUML theme is a line of the source. Writing it takes the keyboard to the editor, so the
+  // list is held open through that, and the keyboard goes back to the theme that was chosen.
+  $('puml-themes').addEventListener('click', (e) => {
+    const btn = e.target instanceof Element ? e.target.closest('.theme-opt') : null;
+    if (!btn || btn.getAttribute('aria-checked') === 'true') return;
+    popHeld = true;
+    try { setPlantumlTheme(btn.dataset.name || null); } finally { popHeld = false; }
+    if (pop && pop.el === stylePop) { fillPlantumlThemes(); btn.focus({ preventScroll: true }); }
+    syncStyleButton();
+  });
+  $('dot-engines').innerHTML = GRAPHVIZ_ENGINES.map((o) =>
+    `<button type="button" class="theme-opt is-plain" role="radio" data-value="${o.value}"><span>${esc(o.label)}</span><span class="opt-note">${esc(o.note)}</span></button>`
+  ).join('');
+  $('dot-engines').addEventListener('click', (e) => {
+    const btn = e.target instanceof Element ? e.target.closest('.theme-opt') : null;
+    if (btn && btn.dataset.value !== state.graphvizEngine) setGraphvizEngine(btn.dataset.value);
+  });
+  bindPopover($('btn-canvas'), $('pop-canvas'), { align: 'end' });
+  bindPopover($('btn-layers'), layersPop, { beforeOpen: fillLayersPop });
+
+  // The pages of a draw.io file are tabs: click one, or move along them with the arrow keys.
+  $('page-tabs').addEventListener('click', (e) => {
+    const tab = e.target instanceof Element ? e.target.closest('[data-page]') : null;
+    if (tab && Number(tab.dataset.page) !== state.drawioPage) setDrawioPage(Number(tab.dataset.page));
+  });
+  $('page-tabs').addEventListener('keydown', (e) => {
+    const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+    if (!step || e.altKey || e.ctrlKey || e.metaKey) return;
+    e.preventDefault();
+    setDrawioPage(state.drawioPage + step);
+  });
+  // A layer is ticked like a checkbox, so its menu stays open.
+  $('layers-list').addEventListener('click', async (e) => {
+    const item = e.target instanceof Element ? e.target.closest('[data-layer]') : null;
+    const layer = item && drawio.layers.find((l) => l.id === item.dataset.layer);
+    if (!layer) return;
+    await toggleLayer(layer.id);
+    // The list was written again: keep the keyboard on the row that was ticked.
+    const again = [...$('layers-list').children].find((b) => b.dataset.layer === layer.id);
+    if (again && pop && pop.el === layersPop) again.focus({ preventScroll: true });
+  });
+  $('btn-expand').addEventListener('click', expandDrawio);
+
+  // Menu rows run a command and close the menu.
+  for (const el of document.querySelectorAll('.pop')) {
+    el.addEventListener('click', (e) => {
+      const item = e.target instanceof Element ? e.target.closest('[data-cmd]') : null;
+      if (!item || item.disabled) return;
+      closePopover();
+      runCommand(item.dataset.cmd);
+    });
+  }
+
+  themeGrid.innerHTML = THEMES.map((t) =>
+    `<button type="button" class="theme-opt" role="radio" data-theme="${t.id}"><span class="swatch"></span><span>${esc(t.label)}</span></button>`
+  ).join('');
+  themeGrid.addEventListener('click', (e) => {
+    const btn = e.target instanceof Element ? e.target.closest('.theme-opt') : null;
+    if (btn && btn.dataset.theme !== state.theme) setTheme(btn.dataset.theme);
+  });
+
+  buildSeg($('seg-layout'), LAYOUTS, () => state.layout, setLayout);
+  buildSeg($('seg-engine'), MERMAID_LAYOUTS, () => state.engine, setEngine);
+  buildSeg($('seg-grid'), GRIDS, () => state.grid, setGrid);
+  buildSeg($('seg-scale'), [1, 2, 3, 4].map((n) => ({ value: n, label: n + '×' })), () => state.pngScale, setPngScale);
+  buildSeg($('seg-bg'), EXPORT_BACKGROUNDS, () => state.exportBg, setExportBg);
+
+  $('cmd-btn').addEventListener('click', openPalette);
+  $('empty-open').addEventListener('click', openFile);
+  $('empty-templates').addEventListener('click', openTemplates);
+  $('btn-save').addEventListener('click', saveFile);
+  $('btn-theme').addEventListener('click', toggleUiTheme);
+  $('btn-copy-source').addEventListener('click', () => copyText(code.value, 'Source copied'));
+  $('font-dec').addEventListener('click', () => setFontSize(state.fontSize - 1));
+  $('font-inc').addEventListener('click', () => setFontSize(state.fontSize + 1));
+  $('sw-wrap').addEventListener('click', toggleWrap);
+
+  for (const k of document.querySelectorAll('kbd[data-keys]')) k.textContent = fmtKeys(k.dataset.keys);
+
+  /* ---------- Global shortcuts ---------- */
+  // Alt shortcuts match on the physical key: on macOS, Option changes the character produced.
+  const ALT_SHORTCUTS = {
+    Digit1: () => setLayout('split'),
+    Digit2: () => setLayout('code'),
+    Digit3: () => setLayout('preview'),
+    Digit4: () => setLayout('stack'),
+    Digit0: () => fitView({ cap: 4 }),
+    KeyN: newFile,
+    KeyZ: toggleWrap,
+    PageDown: () => setDrawioPage(state.drawioPage + 1),
+    PageUp: () => setDrawioPage(state.drawioPage - 1)
+  };
+
+  window.addEventListener('keydown', (e) => {
+    const mod = isMac ? e.metaKey : e.ctrlKey;
+    const key = e.key.toLowerCase();
+
+    if (e.key === 'Escape') {
+      if (menuStack.length) { closeMenus(); return; }
+      if (pop) { closePopover(true); return; }
+      const top = modals[modals.length - 1];
+      if (top && top.dismiss) top.dismiss();
+      return;
+    }
+
+    if (mod && !e.altKey && !e.shiftKey && key === 'k') {
+      e.preventDefault();
+      if (isModalOpen(cmdModal)) closePalette();
+      else openPalette();
+      return;
+    }
+
+    // Never let the browser's own save / open dialogs take over.
+    const fileKey = mod && !e.altKey && (key === 's' || (key === 'o' && !e.shiftKey));
+    if (fileKey) e.preventDefault();
+    if (modals.length) return;
+
+    if (fileKey) {
+      closePopover();
+      closeMenus();
+      if (key === 'o') openFile();
+      else if (e.shiftKey) saveFileAs();
+      else saveFile();
+      return;
+    }
+    // F10 is the way to the menu bar from the keyboard, as it is in desktop applications.
+    if (e.key === 'F10' && !mod && !e.altKey && !e.shiftKey) {
+      e.preventDefault();
+      closePopover();
+      if (menuStack.length) closeMenus();
+      else (menuAllBtn.offsetParent ? menuAllBtn : menubarEl.firstElementChild).focus();
+      return;
+    }
+    if (e.key === 'F2') { e.preventDefault(); closeMenus(); startRename(); return; }
+    // Find, and on to the next or the last match, in place of the browser's own search of the page.
+    if (mod && !e.altKey && !e.shiftKey && key === 'f') { e.preventDefault(); closeMenus(); openFind(); return; }
+    if (e.key === 'F3') { e.preventDefault(); if (findBar.hidden) openFind(); else runFind(e.shiftKey ? -1 : 1); return; }
+    if (e.altKey && !mod && !e.shiftKey && ALT_SHORTCUTS[e.code]) {
+      e.preventDefault();
+      closePopover();
+      closeMenus();
+      ALT_SHORTCUTS[e.code]();
+    }
+  });
+
+  /* ============================================================
+     BOOT
+     ============================================================ */
+  loadState();
+  docKind = kindOf(code.value);
+  document.documentElement.setAttribute('data-ui-theme', state.uiTheme);
+  workspaceEl.dataset.layout = state.layout;
+  applyTypography();
+  resizerEl.setAttribute('aria-orientation', isStacked() ? 'horizontal' : 'vertical');
+  setSplit(state[splitKey()], false);
+  applyCanvasLook();
+  syncControls();
+  renderEditor();
+  updateDocMeta();
+  applyView();
+
+  code.setSelectionRange(0, 0);
+
+  startMermaid();
+  if (docKind !== 'mermaid') renderDiagram();   // a draw.io file or a PlantUML diagram doesn't wait for Mermaid
+
+  code.focus({ preventScroll: true });
+})();
