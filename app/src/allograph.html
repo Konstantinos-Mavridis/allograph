@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<!-- allograph - Copyright (C) 2026 Konstantinos Mavridis - SPDX-License-Identifier: AGPL-3.0-only -->
+<html lang="en" data-ui-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <title>allograph</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='t' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%231b232d'/%3E%3Cstop offset='1' stop-color='%230a0e13'/%3E%3C/linearGradient%3E%3ClinearGradient id='e' gradientUnits='userSpaceOnUse' x1='5' y1='6' x2='27' y2='27'%3E%3Cstop offset='0' stop-color='%235ff2d0'/%3E%3Cstop offset='1' stop-color='%2338a6f6'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='8' fill='url(%23t)'/%3E%3Crect x='.5' y='.5' width='31' height='31' rx='7.5' fill='none' stroke='%23fff' stroke-opacity='.1'/%3E%3Cpath d='M11 9.500 4.500 16 11 22.500M21 9.500 27.500 16 21 22.500' fill='none' stroke='url(%23e)' stroke-width='2.400' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M16 11.500 20.500 16 16 20.500 11.500 16z' fill='%23fff'/%3E%3C/svg%3E">
+  <script>
+    // Apply the saved UI theme before first paint. A draft kept under the editor's former name,
+    // MermaiDraw, moves to its new one first: taken away and then put back, so that a large one
+    // has room, and left where it was if the browser won't keep it.
+    try {
+      var key = 'allograph_state_v1';
+      var former = 'mermaidraw_state_v1';
+      var kept = localStorage.getItem(key);
+      if (kept === null && (kept = localStorage.getItem(former)) !== null) {
+        localStorage.removeItem(former);
+        try { localStorage.setItem(key, kept); } catch (e) { localStorage.setItem(former, kept); }
+      }
+      var saved = JSON.parse(kept || '{}');
+      if (saved.uiTheme === 'light') document.documentElement.setAttribute('data-ui-theme', 'light');
+    } catch (e) {}
+  </script>
+  <link rel="stylesheet" href="allograph.css">
+</head>
+<body>
+  <!-- Icon sprite -->
+  <svg class="sprite" aria-hidden="true">
+    <!-- The name, as outlines: "allograph" set in Jost Medium (indestructible type, SIL Open Font License).
+         Its first a is the font's other form of the letter, so the word shows two allographs of one letter.
+         Its colours are the logo's: the first half the white of the diamond, the second the line that
+         draws the brackets, from mint to blue. .github/images/wordmark-*.svg are the same drawing. -->
+    <linearGradient id="wm-edge" gradientUnits="userSpaceOnUse" x1="1700" y1="-600" x2="4250" y2="200"><stop offset="0" class="wm-a"/><stop offset="1" class="wm-b"/></linearGradient>
+    <g id="wordmark"><path d="M34-230C34-281 44-324 65-360 86-395 113-422 147-442 181-460 218-470 258-470 293-470 324-462 352-446 379-430 402-407 419-377L419-460 524-460 524 0 419 0 419-83C402-53 379-30 352-14 324 2 293 10 258 10 218 10 181 0 147-18 113-38 86-65 65-100 44-136 34-179 34-230zM146-230C146-184 160-148 187-122 214-97 247-84 284-84 305-84 326-90 346-101 366-112 382-129 396-150 408-172 415-199 415-230 415-261 408-288 396-310 382-331 366-348 346-359 326-370 305-376 284-376 247-376 214-363 187-338 160-312 146-276 146-230zM668-780L777-780 777 0 668 0zM924-780L1033-780 1033 0 924 0zM1145-230C1145-277 1156-319 1178-355 1199-391 1229-419 1266-440 1303-460 1346-470 1393-470 1440-470 1482-460 1520-440 1557-419 1587-391 1608-355 1630-319 1641-277 1641-230 1641-183 1630-141 1608-105 1587-69 1557-41 1520-20 1482 0 1440 10 1393 10 1346 10 1303 0 1266-20 1229-41 1199-69 1178-105 1156-141 1145-183 1145-230zM1256-230C1256-187 1269-152 1296-126 1322-98 1354-85 1393-85 1432-85 1464-98 1490-126 1517-152 1530-187 1530-230 1530-273 1517-308 1490-335 1464-362 1432-375 1393-375 1354-375 1322-362 1296-335 1269-308 1256-273 1256-230z"/><path fill="url(#wm-edge)" d="M1728 31L1836 31C1837 62 1849 88 1872 109 1895 130 1927 140 1966 140 1988 140 2009 135 2030 124 2051 113 2068 97 2080 75 2094 53 2100 25 2100-10L2100-80C2065-23 2012 5 1943 5 1903 5 1866-4 1832-23 1798-42 1771-69 1750-104 1729-139 1719-182 1719-233 1719-283 1729-326 1750-361 1771-396 1798-423 1832-442 1866-461 1903-470 1943-470 2012-470 2065-442 2100-385L2100-460 2206-460 2206-10C2206 45 2195 91 2172 127 2150 163 2121 190 2085 208 2049 225 2010 234 1968 234 1893 234 1835 215 1794 178 1752 140 1730 91 1728 31zM1831-233C1831-186 1845-151 1872-126 1899-101 1932-89 1969-89 1990-89 2011-94 2031-106 2051-116 2068-133 2080-154 2094-175 2100-202 2100-233 2100-264 2094-290 2080-311 2068-332 2051-348 2031-360 2011-370 1990-376 1969-376 1932-376 1899-364 1872-339 1845-314 1831-279 1831-233zM2594-345C2584-353 2575-359 2566-363 2557-367 2546-369 2533-369 2506-369 2487-359 2475-338 2463-318 2457-292 2457-259L2457 0 2350 0 2350-460 2457-460 2457-405C2471-425 2487-441 2506-453 2524-465 2543-471 2562-471 2579-471 2594-468 2609-462 2624-457 2636-448 2647-436zM2765-340L2721-416C2742-429 2769-441 2802-453 2835-465 2873-471 2916-471 2972-471 3018-458 3054-434 3091-408 3109-373 3109-328L3109 0 3003 0 3003-63C2988-38 2967-20 2938-8 2909 4 2880 10 2851 10 2822 10 2795 4 2770-7 2746-18 2727-35 2712-57 2697-79 2690-106 2690-137 2690-182 2706-217 2737-244 2768-270 2813-283 2870-283 2900-283 2926-280 2948-273 2970-266 2988-259 3003-251L3003-307C3003-335 2994-355 2976-366 2957-377 2934-383 2905-383 2872-383 2843-378 2818-367 2793-356 2775-347 2765-340zM2799-143C2799-120 2807-102 2823-90 2839-77 2860-71 2885-71 2917-71 2945-81 2968-100 2991-120 3003-148 3003-183L3003-190C2971-205 2935-212 2896-212 2862-212 2837-206 2822-194 2807-181 2799-164 2799-143zM3350 220L3241 220 3241-460 3350-460 3350-383C3367-412 3388-434 3415-450 3442-465 3472-473 3507-473 3547-473 3584-463 3618-444 3652-425 3679-397 3700-361 3721-325 3731-281 3731-230 3731-179 3721-135 3700-99 3679-63 3652-36 3618-16 3584 2 3547 12 3507 12 3472 12 3442 4 3415-11 3388-26 3367-48 3350-77zM3619-230C3619-276 3605-312 3578-336 3551-362 3518-374 3481-374 3460-374 3439-368 3419-358 3399-346 3382-330 3370-309 3356-288 3350-261 3350-230 3350-199 3356-172 3370-151 3382-130 3399-114 3419-102 3439-92 3460-86 3481-86 3518-86 3551-98 3578-124 3605-148 3619-184 3619-230zM4140-280C4140-349 4112-383 4055-383 4024-383 4000-374 3981-354 3962-336 3953-311 3953-280L3953 0 3844 0 3844-780 3953-780 3953-391C3966-416 3985-436 4008-450 4031-466 4059-473 4091-473 4142-473 4181-458 4208-428 4235-397 4249-353 4249-295L4249 0 4140 0z"/></g>
+    <symbol id="i-mark" viewBox="0 0 24 24"><path d="M8.500 7 3.500 12l5 5M15.500 7l5 5-5 5"/><path d="M12 8.500 15.500 12 12 15.500 8.500 12z"/></symbol>
+    <symbol id="i-chev" viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"/></symbol>
+    <symbol id="i-chev-r" viewBox="0 0 24 24"><path d="m10 7 5 5-5 5"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4.500 7h15M4.500 12h15M4.500 17h15"/></symbol>
+    <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5.500m0 0L6.500 11M12 5.500l5.500 5.500"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 5v13.500m0 0L6.500 13m5.500 5.500 5.500-5.500"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.500"/><path d="m20 20-4.200-4.200"/></symbol>
+    <symbol id="i-file-plus" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 12v6M9 15h6"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2.500h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+    <symbol id="i-save" viewBox="0 0 24 24"><path d="M5 3h11l5 5v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M7.500 3v5h7V3M7 21v-7h10v7"/></symbol>
+    <symbol id="i-save-as" viewBox="0 0 24 24"><path d="M5 3h11l5 5v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M12 9v7m0 0-3-3m3 3 3-3"/></symbol>
+    <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M4 20h4L19.500 8.500l-4-4L4 16zM13 7l4 4"/></symbol>
+    <symbol id="i-undo" viewBox="0 0 24 24"><path d="M4 9h10a5 5 0 0 1 0 10H9M4 9l4-4M4 9l4 4"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3.500" y="3.500" width="7" height="7" rx="1.600"/><rect x="13.500" y="3.500" width="7" height="7" rx="1.600"/><rect x="3.500" y="13.500" width="7" height="7" rx="1.600"/><rect x="13.500" y="13.500" width="7" height="7" rx="1.600"/></symbol>
+    <symbol id="i-export" viewBox="0 0 24 24"><path d="M12 15V3.500m0 0L7.500 8M12 3.500 16.500 8M4 13v6a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3.500V15m0 0-4.500-4.500M12 15l4.500-4.500M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2.200"/><path d="M5.200 15H4.800A1.800 1.800 0 0 1 3 13.200V4.800A1.800 1.800 0 0 1 4.800 3h8.400A1.800 1.800 0 0 1 15 4.800v.4"/></symbol>
+    <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="3.500" width="18" height="17" rx="2.500"/><circle cx="8.500" cy="9" r="1.600"/><path d="m21 15.500-4.800-4.800L6 20.500"/></symbol>
+    <symbol id="i-code" viewBox="0 0 24 24"><path d="m8.500 7-5 5 5 5M15.500 7l5 5-5 5"/></symbol>
+    <symbol id="i-split" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.500"/><path d="M12 4v16"/></symbol>
+    <symbol id="i-rows" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.500"/><path d="M3 12h18"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.500v2M12 19.500v2M5.300 5.300l1.400 1.400M17.300 17.300l1.400 1.400M2.500 12h2M19.500 12h2M5.300 18.700l1.400-1.400M17.300 6.700l1.400-1.400"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.500 14A8.500 8.500 0 1 1 10 3.500a6.800 6.800 0 0 0 10.500 10.500z"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.500 4.500 4.500L19 7.500"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.500V13M12 16.300v.2"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.500M12 7.500v.2"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5.500v13M5.500 12h13"/></symbol>
+    <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5.500 12h13"/></symbol>
+    <symbol id="i-fit" viewBox="0 0 24 24"><path d="M4 9V5.500A1.500 1.500 0 0 1 5.500 4H9M15 4h3.500A1.500 1.500 0 0 1 20 5.500V9M20 15v3.500a1.500 1.500 0 0 1-1.500 1.500H15M9 20H5.500A1.500 1.500 0 0 1 4 18.500V15"/></symbol>
+    <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 3.500 3.500 8l8.500 4.500L20.500 8z"/><path d="m3.500 12.200 8.500 4.500 8.500-4.500M3.500 16.400l8.500 4.500 8.500-4.500"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="2.800"/></symbol>
+    <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M9.600 5.900A9 9 0 0 1 12 5.500c6 0 9.500 6.500 9.500 6.500a17 17 0 0 1-2.700 3.400M6.200 7.300A17 17 0 0 0 2.500 12S6 18.500 12 18.500a9 9 0 0 0 4.200-1.100M4 4l16 16"/></symbol>
+    <symbol id="i-drop" viewBox="0 0 24 24"><path d="M12 3.500s6.500 6.300 6.500 11a6.500 6.500 0 0 1-13 0c0-4.700 6.500-11 6.500-11z"/></symbol>
+    <symbol id="i-tree" viewBox="0 0 24 24"><rect x="9" y="3.500" width="6" height="5" rx="1.300"/><rect x="3" y="15.500" width="6" height="5" rx="1.300"/><rect x="15" y="15.500" width="6" height="5" rx="1.300"/><path d="M12 8.500V12M6 15.500V12h12v3.500"/></symbol>
+    <symbol id="i-dots" viewBox="0 0 24 24"><path stroke-width="2.600" d="M5.500 5.500h.010M12 5.500h.010M18.500 5.500h.010M5.500 12h.010M12 12h.010M18.500 12h.010M5.500 18.500h.010M12 18.500h.010M18.500 18.500h.010"/></symbol>
+  </svg>
+
+  <div class="app" id="app">
+    <!-- ================= TITLE BAR: the application, its menus, and the way to every command ================= -->
+    <header class="bar">
+      <div class="bar-l">
+        <button class="bar-brand" id="about-btn" type="button" aria-label="About allograph" data-tip="About allograph">
+          <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="bar-tile" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1b232d"/><stop offset="1" stop-color="#0a0e13"/></linearGradient><linearGradient id="bar-edge" gradientUnits="userSpaceOnUse" x1="5" y1="6" x2="27" y2="27"><stop offset="0" stop-color="#5ff2d0"/><stop offset="1" stop-color="#38a6f6"/></linearGradient></defs><rect width="32" height="32" rx="8" fill="url(#bar-tile)"/><rect x=".5" y=".5" width="31" height="31" rx="7.5" fill="none" stroke="#fff" stroke-opacity=".1"/><path d="M11 9.500 4.500 16 11 22.500M21 9.500 27.500 16 21 22.500" fill="none" stroke="url(#bar-edge)" stroke-width="2.400" stroke-linecap="round" stroke-linejoin="round"/><path d="M16 11.500 20.500 16 16 20.500 11.500 16z" fill="#fff"/></svg>
+          <svg class="wordmark brand-name" viewBox="34 -780 4215 1100" aria-hidden="true"><use href="#wordmark"/></svg>
+        </button>
+        <!-- The menus are written from MENUS in allograph.js. A narrow window folds them into one. -->
+        <nav class="menubar" id="menubar" role="menubar" aria-label="Menu bar"></nav>
+        <button class="bar-btn menu-all" id="menu-all" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Menu" data-tip="Menu"><svg class="ic"><use href="#i-menu"/></svg></button>
+      </div>
+      <!-- The middle of the bar is the way to every command: a field to search them from. -->
+      <button class="bar-search" id="cmd-btn" type="button" aria-label="Search commands" data-tip="Every command, theme, template and shape">
+        <svg class="ic"><use href="#i-search"/></svg><span>Search commands, themes, templates…</span><kbd data-keys="Mod+K"></kbd>
+      </button>
+      <div class="bar-r">
+        <div class="bar-seg" id="seg-layout" role="radiogroup" aria-label="Workspace layout"></div>
+        <button class="bar-btn" id="btn-theme" type="button" aria-label="Switch to light" data-tip="Switch to light"><svg class="ic"><use id="theme-icon" href="#i-sun"/></svg></button>
+      </div>
+    </header>
+
+    <!-- ================= WORKSPACE ================= -->
+    <main class="workspace" id="workspace" data-layout="split">
+      <!-- The source: what it holds, the file, and the tools for it and for its text -->
+      <section class="pane pane-editor" aria-label="Diagram source">
+        <div class="pane-head">
+          <div class="pane-head-l">
+            <span class="chip" id="type-chip">Diagram</span>
+            <button class="doc-btn" id="doc-btn" type="button" data-tip="Rename" data-keys="F2">
+              <span id="doc-name">diagram.mmd</span>
+              <i class="doc-dot" id="doc-state" aria-label="Edited" hidden></i>
+            </button>
+            <input class="doc-input" id="doc-input" type="text" spellcheck="false" autocomplete="off" aria-label="File name" hidden>
+            <button class="chip-btn" id="btn-expand" type="button" data-tip="Unpack the compressed pages and indent the XML" hidden>Expand XML</button>
+          </div>
+          <div class="pane-head-r">
+            <button class="icon-btn" id="btn-save" type="button" aria-label="Save" data-tip="Save" data-keys="Mod+S"><svg class="ic"><use href="#i-save"/></svg></button>
+            <span class="head-sep"></span>
+            <button class="icon-btn" id="btn-find" type="button" aria-label="Find in the source" data-tip="Find" data-keys="Mod+F"><svg class="ic"><use href="#i-search"/></svg></button>
+            <button class="icon-btn txt" id="btn-text" type="button" aria-haspopup="dialog" aria-expanded="false" aria-label="Text options" data-tip="Text options">Aa</button>
+            <button class="icon-btn" id="btn-copy-source" type="button" aria-label="Copy source" data-tip="Copy source"><svg class="ic"><use href="#i-copy"/></svg></button>
+          </div>
+        </div>
+
+        <div class="findbar" id="findbar" role="search" hidden>
+          <svg class="ic ic-sm"><use href="#i-search"/></svg>
+          <input id="find-input" type="text" placeholder="Find in the source" autocomplete="off" spellcheck="false" aria-label="Find in the source">
+          <span class="find-count" id="find-count" aria-live="polite"></span>
+          <button class="icon-btn sm" id="find-prev" type="button" aria-label="Previous match" data-tip="Previous" data-keys="Shift+Enter"><svg class="ic ic-sm"><use href="#i-up"/></svg></button>
+          <button class="icon-btn sm" id="find-next" type="button" aria-label="Next match" data-tip="Next" data-keys="Enter"><svg class="ic ic-sm"><use href="#i-down"/></svg></button>
+          <button class="icon-btn sm" id="find-close" type="button" aria-label="Close find" data-tip="Close" data-keys="Esc"><svg class="ic ic-sm"><use href="#i-x"/></svg></button>
+        </div>
+
+        <div class="editor" id="editor">
+          <div class="ed-scroll" id="ed-scroll">
+            <div class="ed-inner">
+              <div class="ed-lines" id="ed-lines" aria-hidden="true"></div>
+              <textarea id="code" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" wrap="off" aria-label="Diagram source" placeholder="Type Mermaid, PlantUML or Graphviz, e.g.  flowchart LR,  @startuml  or  digraph {   Or paste a draw.io file, or an ArchiMate or UML model."></textarea>
+            </div>
+          </div>
+        </div>
+
+        <div class="problem" id="problem" role="alert" hidden>
+          <div class="problem-head">
+            <svg class="ic"><use href="#i-alert"/></svg>
+            <span id="problem-title">Syntax error</span>
+            <button class="problem-line" id="problem-line" type="button" data-tip="Jump to line" hidden></button>
+            <span class="grow"></span>
+            <button class="icon-btn sm" id="problem-copy" type="button" aria-label="Copy error message" data-tip="Copy error">
+              <svg class="ic ic-sm"><use href="#i-copy"/></svg>
+            </button>
+          </div>
+          <pre class="problem-body" id="problem-body"></pre>
+        </div>
+      </section>
+
+      <div class="resizer" id="resizer" role="separator" aria-orientation="vertical" aria-label="Resize panes" tabindex="0"></div>
+
+      <!-- The drawing: its controls float on it, one group in each corner -->
+      <section class="pane pane-canvas" aria-label="Diagram preview">
+        <div class="canvas" id="canvas" data-backdrop="dark" data-grid="dots">
+          <div class="busy"></div>
+          <div class="viewport" id="viewport" tabindex="0" role="application" aria-label="Diagram canvas. Drag to pan, scroll to zoom, click a shape to find its source.">
+            <!-- #pick marks the part of the drawing that the source selection belongs to -->
+            <div class="stage" id="stage"><div id="output"></div><div class="pick" id="pick" hidden></div></div>
+          </div>
+
+          <div class="canvas-msg" id="canvas-empty" hidden>
+            <div class="msg-icon"><svg class="ic"><use href="#i-mark"/></svg></div>
+            <h3 id="canvas-empty-title">Nothing to draw yet</h3>
+            <p id="canvas-empty-text">Type Mermaid, PlantUML or Graphviz in the editor, open a file of theirs, an ArchiMate or UML model or a draw.io file, or start from a ready-made diagram.</p>
+            <div class="msg-actions" id="empty-actions">
+              <button class="btn" id="empty-open" type="button"><svg class="ic"><use href="#i-folder"/></svg>Open a file</button>
+              <button class="btn" id="empty-templates" type="button"><svg class="ic"><use href="#i-grid"/></svg>Browse templates</button>
+            </div>
+          </div>
+
+          <div class="canvas-msg" id="canvas-error" hidden>
+            <div class="msg-icon danger"><svg class="ic"><use href="#i-alert"/></svg></div>
+            <h3 id="canvas-error-title">Can’t render this diagram</h3>
+            <p id="canvas-error-text"></p>
+            <button class="btn" id="canvas-error-btn" type="button" hidden>Show in editor</button>
+          </div>
+
+          <!-- Top left: whether the drawing matches the source -->
+          <button class="glass live" id="live" type="button" data-state="idle"><i></i><span id="live-text">Preview</span></button>
+
+          <!-- Top right: how this kind of diagram is drawn, and getting it out. The first button
+               is Mermaid's theme and layout, a PlantUML diagram's theme or Graphviz's
+               layout engine: it shows the choice made, under a swatch or an icon. -->
+          <div class="cv-actions">
+            <button class="glass cv-btn style-btn" id="btn-style" type="button" aria-haspopup="dialog" aria-expanded="false" data-tip="Mermaid theme and layout">
+              <span class="swatch" id="style-swatch"></span>
+              <span class="style-icon" id="style-icon" hidden><svg class="ic"><use id="style-icon-use" href="#i-drop"/></svg></span>
+              <span class="lbl" id="style-name">Theme</span>
+              <svg class="ic ic-sm chev"><use href="#i-chev"/></svg>
+            </button>
+            <button class="glass cv-btn" id="btn-export" type="button" aria-haspopup="dialog" aria-expanded="false" data-tip="Export or copy the drawing">
+              <svg class="ic"><use href="#i-export"/></svg><span class="lbl">Export</span>
+              <svg class="ic ic-sm chev"><use href="#i-chev"/></svg>
+            </button>
+          </div>
+
+          <!-- Bottom left: the pages and layers of a draw.io file -->
+          <div class="glass pagebar" id="pagebar" hidden>
+            <div class="page-tabs" id="page-tabs" role="tablist" aria-label="Pages of this draw.io file"></div>
+            <span class="sep" id="pagebar-sep"></span>
+            <button class="layers-btn" id="btn-layers" type="button" aria-haspopup="dialog" aria-expanded="false" aria-label="Layers" data-tip="Layers">
+              <svg class="ic ic-sm"><use href="#i-layers"/></svg><span id="layers-count"></span>
+            </button>
+          </div>
+
+          <!-- Bottom right: the view -->
+          <div class="glass zoombar" role="group" aria-label="Zoom and canvas">
+            <button id="zoom-out" type="button" aria-label="Zoom out" data-tip="Zoom out" data-keys="-"><svg class="ic ic-sm"><use href="#i-minus"/></svg></button>
+            <button id="zoom-label" class="zoom-label" type="button" data-tip="Reset to 100%" data-keys="1">100%</button>
+            <button id="zoom-in" type="button" aria-label="Zoom in" data-tip="Zoom in" data-keys="+"><svg class="ic ic-sm"><use href="#i-plus"/></svg></button>
+            <span class="sep"></span>
+            <button id="zoom-fit" type="button" aria-label="Fit to view" data-tip="Fit to view" data-keys="Alt+0"><svg class="ic ic-sm"><use href="#i-fit"/></svg></button>
+            <button id="btn-canvas" type="button" aria-haspopup="dialog" aria-expanded="false" aria-label="Canvas grid" data-tip="Canvas grid"><svg class="ic ic-sm"><use href="#i-dots"/></svg></button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- ================= STATUS BAR ================= -->
+    <footer class="status">
+      <div class="status-g">
+        <span id="st-save" class="st-save" data-tip="Your work is kept in this browser automatically"><i></i><span>Local draft</span></span>
+        <span id="st-doc" class="st-doc"></span>
+        <span id="st-cursor">Ln 1, Col 1</span>
+        <span id="st-lines" class="st-opt"></span>
+        <span id="st-chars" class="st-opt"></span>
+      </div>
+      <div class="status-g">
+        <span id="st-dims" class="st-opt"></span>
+        <span id="st-time" class="st-opt"></span>
+        <span id="st-engine" class="st-opt"></span>
+      </div>
+    </footer>
+  </div>
+
+  <!-- ================= MENUS: the open menus of the menu bar, and a menu opened on the canvas ================= -->
+  <div class="menus" id="menus"></div>
+
+  <!-- ================= POPOVERS ================= -->
+  <div class="pop" id="pop-export" role="dialog" aria-label="Export" tabindex="-1" hidden>
+    <button class="mi" type="button" data-cmd="export.svg"><svg class="ic"><use href="#i-download"/></svg>Download SVG<span class="mi-meta">vector</span></button>
+    <button class="mi" type="button" data-cmd="export.png"><svg class="ic"><use href="#i-download"/></svg>Download PNG<span class="mi-meta" id="ex-png-meta"></span></button>
+    <div class="pop-sep"></div>
+    <button class="mi" type="button" data-cmd="export.copyPng"><svg class="ic"><use href="#i-image"/></svg>Copy as image</button>
+    <button class="mi" type="button" data-cmd="export.copySvg"><svg class="ic"><use href="#i-code"/></svg>Copy SVG markup</button>
+    <div class="pop-sep"></div>
+    <div class="pop-row"><span>PNG scale</span><div class="seg" id="seg-scale" role="radiogroup" aria-label="PNG scale"></div></div>
+    <div class="pop-row"><span>Background</span><div class="seg" id="seg-bg" role="radiogroup" aria-label="Export background"></div></div>
+  </div>
+
+  <!-- How the diagram is drawn: one part for each engine that leaves it to choose, and only that
+       of the diagram in the editor is shown. A draw.io file brings its own styling. -->
+  <div class="pop pop-style" id="pop-style" role="dialog" aria-label="Mermaid appearance" tabindex="-1" hidden>
+    <div id="style-mermaid">
+      <div class="pop-label">Mermaid theme</div>
+      <div class="theme-grid" id="theme-grid" role="radiogroup" aria-label="Diagram theme"></div>
+      <p class="pop-note" id="theme-note" hidden></p>
+      <div class="pop-sep"></div>
+      <div class="pop-row"><span>Layout</span><div class="seg" id="seg-engine" role="radiogroup" aria-label="Layout engine"></div></div>
+    </div>
+    <div id="style-plantuml" hidden>
+      <div class="pop-label">PlantUML theme</div>
+      <div class="theme-grid is-long" id="puml-themes" role="radiogroup" aria-label="PlantUML theme"></div>
+      <p class="pop-hint">A PlantUML diagram names its theme itself: choosing one writes its <code>!theme</code> line.</p>
+    </div>
+    <div id="style-dot" hidden>
+      <div class="pop-label">Graphviz layout engine</div>
+      <div class="theme-grid" id="dot-engines" role="radiogroup" aria-label="Graphviz layout engine"></div>
+      <p class="pop-note" id="dot-note" hidden></p>
+    </div>
+  </div>
+
+  <!-- What the drawing sits on, whichever engine drew it. -->
+  <div class="pop" id="pop-canvas" role="dialog" aria-label="Canvas grid" tabindex="-1" hidden>
+    <div class="pop-row"><span>Grid</span><div class="seg" id="seg-grid" role="radiogroup" aria-label="Canvas grid"></div></div>
+  </div>
+
+  <div class="pop pop-layers" id="pop-layers" role="dialog" aria-label="Layers" tabindex="-1" hidden>
+    <div class="pop-label">Layers</div>
+    <div id="layers-list"></div>
+  </div>
+
+  <div class="pop" id="pop-text" role="dialog" aria-label="Text options" tabindex="-1" hidden>
+    <div class="pop-row">
+      <span>Font size</span>
+      <div class="stepper">
+        <button id="font-dec" type="button" aria-label="Decrease font size"><svg class="ic ic-sm"><use href="#i-minus"/></svg></button>
+        <output id="font-label">13.5</output>
+        <button id="font-inc" type="button" aria-label="Increase font size"><svg class="ic ic-sm"><use href="#i-plus"/></svg></button>
+      </div>
+    </div>
+    <div class="pop-row">
+      <span>Word wrap <kbd data-keys="Alt+Z"></kbd></span>
+      <button class="switch" id="sw-wrap" type="button" role="switch" aria-checked="false" aria-label="Word wrap"></button>
+    </div>
+  </div>
+
+  <!-- ================= MODALS ================= -->
+  <!-- What allograph opens with. It comes before the other dialogs, which may open above it. -->
+  <div class="modal center" id="modal-start" hidden>
+    <div class="dialog start" role="dialog" aria-modal="true" aria-labelledby="start-title" aria-describedby="start-lead">
+      <button class="icon-btn start-close" id="start-close" type="button" aria-label="Close the start screen"><svg class="ic"><use href="#i-x"/></svg></button>
+      <div class="start-brand">
+        <svg class="start-mark" viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="start-tile" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1b232d"/><stop offset="1" stop-color="#0a0e13"/></linearGradient><linearGradient id="start-edge" gradientUnits="userSpaceOnUse" x1="5" y1="6" x2="27" y2="27"><stop offset="0" stop-color="#5ff2d0"/><stop offset="1" stop-color="#38a6f6"/></linearGradient></defs><rect width="32" height="32" rx="8" fill="url(#start-tile)"/><rect x=".5" y=".5" width="31" height="31" rx="7.5" fill="none" stroke="#fff" stroke-opacity=".1"/><path d="M11 9.500 4.500 16 11 22.500M21 9.500 27.500 16 21 22.500" fill="none" stroke="url(#start-edge)" stroke-width="2.400" stroke-linecap="round" stroke-linejoin="round"/><path d="M16 11.500 20.500 16 16 20.500 11.500 16z" fill="#fff"/></svg>
+        <div>
+          <h2 id="start-title"><svg class="wordmark" viewBox="34 -780 4215 1100" role="img" aria-label="allograph"><use href="#wordmark"/></svg></h2>
+          <p id="start-lead">Diagrams as code, and ArchiMate and UML models and draw.io diagrams too. Where would you like to start?</p>
+        </div>
+      </div>
+      <div class="start-choices">
+        <button class="start-card" id="start-templates" type="button">
+          <span class="start-icon"><svg class="ic"><use href="#i-grid"/></svg></span>
+          <span class="start-name">Start from a template</span>
+          <span class="start-note" id="start-templates-note"></span>
+        </button>
+        <button class="start-card" id="start-open" type="button">
+          <span class="start-icon"><svg class="ic"><use href="#i-folder"/></svg></span>
+          <span class="start-name">Open a file</span>
+          <span class="start-note">A Mermaid, PlantUML, Graphviz, ArchiMate, UML, draw.io or Markdown file. Dropping one on the window opens it too.</span>
+        </button>
+      </div>
+      <div class="start-empty">
+        <span id="start-empty-label">Or start with an empty one</span>
+        <div class="start-kinds" id="start-kinds" role="group" aria-labelledby="start-empty-label"></div>
+      </div>
+      <button class="start-continue" id="start-continue" type="button">
+        <svg class="ic"><use href="#i-pencil"/></svg>
+        <span class="grow"><span class="start-name" id="start-continue-name"></span><span class="start-note" id="start-continue-note"></span></span>
+        <svg class="ic ic-sm"><use href="#i-chev-r"/></svg>
+      </button>
+      <div class="start-foot">
+        <button class="switch" id="sw-start" type="button" role="switch" aria-checked="true" aria-labelledby="sw-start-label"></button>
+        <span id="sw-start-label">Show this when allograph opens</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal" id="modal-cmd" hidden>
+    <div class="palette" role="dialog" aria-modal="true" aria-label="Command palette">
+      <div class="palette-in">
+        <svg class="ic"><use href="#i-search"/></svg>
+        <input id="cmd-input" type="text" placeholder="Search commands, themes, templates, shapes…" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="cmd-list" aria-autocomplete="list">
+        <kbd>Esc</kbd>
+      </div>
+      <div class="palette-list" id="cmd-list" role="listbox" aria-label="Commands"></div>
+      <div class="palette-foot">
+        <span><kbd>↑</kbd><kbd>↓</kbd>Navigate</span>
+        <span><kbd>↵</kbd>Run</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal center" id="modal-templates" hidden>
+    <div class="gallery" role="dialog" aria-modal="true" aria-labelledby="tpl-heading">
+      <div class="gallery-head">
+        <div class="grow">
+          <h2 id="tpl-heading">Templates</h2>
+          <p>Previews are drawn for light or dark, as the editor is, and Mermaid’s in the theme you chose.</p>
+        </div>
+        <label class="field">
+          <svg class="ic ic-sm"><use href="#i-search"/></svg>
+          <input id="tpl-search" type="text" placeholder="Filter templates" autocomplete="off" spellcheck="false" aria-label="Filter templates">
+        </label>
+        <button class="icon-btn" id="tpl-close" type="button" aria-label="Close templates"><svg class="ic"><use href="#i-x"/></svg></button>
+      </div>
+      <div class="gallery-tabs">
+        <div class="seg" id="tpl-kinds" role="radiogroup" aria-label="Engine"></div>
+      </div>
+      <div class="tpl-grid" id="tpl-grid"></div>
+    </div>
+  </div>
+
+  <div class="modal center" id="modal-confirm" hidden>
+    <div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-body">
+      <h2 id="confirm-title"></h2>
+      <p id="confirm-body"></p>
+      <div class="dialog-actions">
+        <button class="btn btn-soft" id="confirm-cancel" type="button">Cancel</button>
+        <button class="btn btn-danger" id="confirm-ok" type="button">Discard</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal center" id="modal-keys" hidden>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="keys-heading">
+      <div class="gallery-head">
+        <div class="grow">
+          <h2 id="keys-heading">Keyboard shortcuts</h2>
+          <p>The menus and the command palette show them beside their commands.</p>
+        </div>
+        <button class="icon-btn" id="keys-close" type="button" aria-label="Close keyboard shortcuts"><svg class="ic"><use href="#i-x"/></svg></button>
+      </div>
+      <div class="keys-grid" id="keys-grid"></div>
+    </div>
+  </div>
+
+  <div class="modal center" id="modal-about" hidden>
+    <div class="dialog about" role="dialog" aria-modal="true" aria-labelledby="about-title" aria-describedby="about-body">
+      <svg class="about-mark" viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="about-tile" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1b232d"/><stop offset="1" stop-color="#0a0e13"/></linearGradient><linearGradient id="about-edge" gradientUnits="userSpaceOnUse" x1="5" y1="6" x2="27" y2="27"><stop offset="0" stop-color="#5ff2d0"/><stop offset="1" stop-color="#38a6f6"/></linearGradient></defs><rect width="32" height="32" rx="8" fill="url(#about-tile)"/><rect x=".5" y=".5" width="31" height="31" rx="7.5" fill="none" stroke="#fff" stroke-opacity=".1"/><path d="M11 9.500 4.500 16 11 22.500M21 9.500 27.500 16 21 22.500" fill="none" stroke="url(#about-edge)" stroke-width="2.400" stroke-linecap="round" stroke-linejoin="round"/><path d="M16 11.500 20.500 16 16 20.500 11.500 16z" fill="#fff"/></svg>
+      <h2 id="about-title"><svg class="wordmark" viewBox="34 -780 4215 1100" role="img" aria-label="allograph"><use href="#wordmark"/></svg></h2>
+      <p>Mermaid, PlantUML and Graphviz diagrams as code, and ArchiMate and UML models and draw.io diagrams too.<br><span id="about-version"></span></p>
+      <p id="about-body">© 2026 Konstantinos Mavridis. Free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noopener noreferrer">GNU AGPL 3.0</a>: you may use, share and change it under those terms. It comes without any warranty.</p>
+      <div class="dialog-actions">
+        <button class="btn btn-soft" id="about-licenses" type="button">Licences</button>
+        <a class="btn btn-soft" id="about-source" href="https://github.com/Konstantinos-Mavridis/allograph" target="_blank" rel="noopener noreferrer">Source code</a>
+        <button class="btn btn-primary" id="about-close" type="button">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="drop" id="drop" hidden>
+    <div class="drop-inner">
+      <svg class="ic"><use href="#i-download"/></svg>
+      <strong>Drop to open</strong>
+      <span>Mermaid: .mmd, .mermaid, .txt, or .md with a mermaid block</span>
+      <span>PlantUML: .puml, .plantuml, .pu, or .md with a plantuml block</span>
+      <span>Graphviz: .dot, .gv, or .md with a dot block</span>
+      <span>ArchiMate: .archimate, or an .xml file in the exchange format</span>
+      <span>UML: .xmi, .uml, or an .xml file of XMI</span>
+      <span>draw.io: .drawio, .dio, .xml, or a .drawio.svg or .drawio.png export</span>
+    </div>
+  </div>
+
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+  <div class="tip" id="tooltip" role="tooltip"></div>
+  <input type="file" id="file-input" accept=".mmd,.mermaid,.puml,.plantuml,.pu,.iuml,.wsd,.dot,.gv,.txt,.md,.archimate,.xmi,.uml,.drawio,.dio,.xml,.svg,.png,text/plain,text/markdown,application/xml,image/svg+xml,image/png" hidden>
+
+  <!-- The engines load on demand: see RUNTIMES and DRAWIO_FILES. build-allograph.bat embeds them in place of the next line. -->
+  <!-- build:engines -->
+  <script src="allograph.js"></script>
+</body>
+</html>
