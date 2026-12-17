@@ -2,7 +2,7 @@
 (() => {
   'use strict';
 
-  const VERSION = '0.1.0';   // a release's tag must match it: v0.1.0
+  const VERSION = '0.2.0';   // a release's tag must match it: v0.2.0
 
   /* ============================================================
      HELPERS
