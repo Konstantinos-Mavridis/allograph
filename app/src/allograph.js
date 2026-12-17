@@ -21,9 +21,17 @@
   const isDrawio = (src) => /^\s*</.test(src);
   const isPlantuml = (src) => /^(?:\s*'[^\n]*\n)*\s*@start/i.test(src);
   const isDot = (src) => /^(?:\s|(?=((?:\/\/|#)[^\n]*|\/\*[\s\S]*?\*\/))\1)*(?:strict\s+)?(?:di)?graph\b(?:\s*(?:[A-Za-z_\u0080-\uffff][\w\u0080-\uffff]*|-?(?:\.\d+|\d+(?:\.\d*)?)|"(?:[^"\\]|\\[\s\S])*"|<[^<>]*>))?\s*\{/i.test(src);
-  const kindOf = (src) => (isDrawio(src) ? 'drawio' : isPlantuml(src) ? 'plantuml' : isDot(src) ? 'dot' : 'mermaid');
+  // An ArchiMate model: XML too, whose first element is <model> in the namespace of The Open
+  // Group's exchange format, or in that of the Archi tool.
+  const isArchimate = (src) => /^\s*(?:<\?xml[^>]*\?>\s*)?(?:<\!--[\s\S]*?--\>\s*)*<(?:\w+:)?model\b[^>]*\sxmlns(?::\w+)?="http:\/\/www\.(?:opengroup\.org\/xsd\/archimate|archimatetool\.com\/archimate)/.test(src.slice(0, 4000));
+  // `isDrawio` is true of any XML, so the one kind of XML that is not draw.io's is asked first.
+  const kindOf = (src) => (isArchimate(src) ? 'archimate' : isDrawio(src) ? 'drawio' : isPlantuml(src) ? 'plantuml' : isDot(src) ? 'dot' : 'mermaid');
+  // The kinds whose files hold pages: the pages of a draw.io file, the views of an ArchiMate model.
+  const hasPages = (kind) => kind === 'drawio' || kind === 'archimate';
   // The ending of a file of each kind, for one that has no name yet.
-  const KIND_EXT = { mermaid: '.mmd', drawio: '.drawio', plantuml: '.puml', dot: '.dot' };
+  // An ArchiMate model in the exchange format is an .xml file; one that Archi saved, an .archimate.
+  const KIND_EXT = { mermaid: '.mmd', drawio: '.drawio', plantuml: '.puml', dot: '.dot', archimate: '.xml' };
+  const kindExt = (src) => (kindOf(src) === 'archimate' && /archimatetool\.com\/archimate/.test(src.slice(0, 4000)) ? '.archimate' : KIND_EXT[kindOf(src)]);
 
   function debounce(fn, ms) {
     let t = 0;
@@ -87,6 +95,40 @@ Web --> User : Response
   start [shape=circle];
   check [shape=diamond];
 }`;
+
+  // A model in the exchange format of The Open Group: its elements, how they relate, and one
+  // view that places three of them.
+  const BLANK_ARCHIMATE = `<?xml version="1.0" encoding="UTF-8"?>
+<model xmlns="http://www.opengroup.org/xsd/archimate/3.0/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.opengroup.org/xsd/archimate/3.0/ http://www.opengroup.org/xsd/archimate/3.1/archimate3_Diagram.xsd" identifier="model">
+  <name xml:lang="en">New model</name>
+  <elements>
+    <element identifier="actor" xsi:type="BusinessActor">
+      <name xml:lang="en">Actor</name>
+    </element>
+    <element identifier="service" xsi:type="BusinessService">
+      <name xml:lang="en">Service</name>
+    </element>
+    <element identifier="component" xsi:type="ApplicationComponent">
+      <name xml:lang="en">Component</name>
+    </element>
+  </elements>
+  <relationships>
+    <relationship identifier="serves" source="service" target="actor" xsi:type="Serving" />
+    <relationship identifier="realizes" source="component" target="service" xsi:type="Realization" />
+  </relationships>
+  <views>
+    <diagrams>
+      <view identifier="view" xsi:type="Diagram">
+        <name xml:lang="en">View</name>
+        <node identifier="n-actor" elementRef="actor" xsi:type="Element" x="40" y="40" w="140" h="60" />
+        <node identifier="n-service" elementRef="service" xsi:type="Element" x="260" y="40" w="140" h="60" />
+        <node identifier="n-component" elementRef="component" xsi:type="Element" x="260" y="160" w="140" h="60" />
+        <connection identifier="c-serves" relationshipRef="serves" xsi:type="Relationship" source="n-service" target="n-actor" />
+        <connection identifier="c-realizes" relationshipRef="realizes" xsi:type="Relationship" source="n-component" target="n-service" />
+      </view>
+    </diagrams>
+  </views>
+</model>`;
 
   const BLANK_DRAWIO = `<mxfile host="allograph">
   <diagram id="page-1" name="Page-1">
@@ -1212,6 +1254,71 @@ number = "0" | nonzero digit* ;`
 </mxfile>`
     },
     {
+      id: 'drawio-archimate4', tag: 'ArchiMate 4', kind: 'drawio', title: 'Order Handling in ArchiMate 4',
+      desc: 'draw.io’s ArchiMate 4 shapes: the role, process, service and event that every domain now shares, each marked with its domain’s letter.',
+      code: `<mxfile host="allograph">
+  <diagram id="archimate4" name="Order handling">
+    <mxGraphModel dx="1200" dy="700" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1169" pageHeight="827" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="customer" value="Customer" style="html=1;outlineConnect=0;whiteSpace=wrap;fillColor=#EDD779;shape=mxgraph.archimate4.element;appType=actor;archiType=square;archiDomain=business;archiBadge=1;" vertex="1" parent="1">
+          <mxGeometry x="40" y="40" width="150" height="65" as="geometry" />
+        </mxCell>
+        <mxCell id="ordering" value="Ordering" style="html=1;outlineConnect=0;whiteSpace=wrap;fillColor=#E5DFD3;shape=mxgraph.archimate4.element;appType=serv;archiType=rounded;archiDomain=common;archiBadge=1;" vertex="1" parent="1">
+          <mxGeometry x="270" y="40" width="150" height="65" as="geometry" />
+        </mxCell>
+        <mxCell id="received" value="Order received" style="html=1;outlineConnect=0;whiteSpace=wrap;fillColor=#E5DFD3;shape=mxgraph.archimate4.element;appType=event;archiType=rounded;archiDomain=common;archiBadge=1;" vertex="1" parent="1">
+          <mxGeometry x="500" y="160" width="150" height="65" as="geometry" />
+        </mxCell>
+        <mxCell id="desk" value="Order desk" style="html=1;outlineConnect=0;whiteSpace=wrap;fillColor=#E5DFD3;shape=mxgraph.archimate4.element;appType=role;archiType=square;archiDomain=common;archiBadge=1;" vertex="1" parent="1">
+          <mxGeometry x="40" y="160" width="150" height="65" as="geometry" />
+        </mxCell>
+        <mxCell id="handle" value="Handle an order" style="html=1;outlineConnect=0;whiteSpace=wrap;fillColor=#E5DFD3;shape=mxgraph.archimate4.element;appType=proc;archiType=rounded;archiDomain=common;archiBadge=1;" vertex="1" parent="1">
+          <mxGeometry x="270" y="160" width="150" height="65" as="geometry" />
+        </mxCell>
+        <mxCell id="scanner" value="Warehouse scanner" style="html=1;outlineConnect=0;whiteSpace=wrap;fillColor=#BCD9AE;shape=mxgraph.archimate4.element;appType=device;archiType=square;archiDomain=technology;archiBadge=1;" vertex="1" parent="1">
+          <mxGeometry x="40" y="280" width="150" height="65" as="geometry" />
+        </mxCell>
+        <mxCell id="app" value="Order app" style="html=1;outlineConnect=0;whiteSpace=wrap;fillColor=#B0D0D9;shape=mxgraph.archimate4.element;appType=comp;archiType=square;archiDomain=application;archiBadge=1;" vertex="1" parent="1">
+          <mxGeometry x="270" y="280" width="150" height="65" as="geometry" />
+        </mxCell>
+        <mxCell id="record" value="Order record" style="html=1;outlineConnect=0;whiteSpace=wrap;fillColor=#B0D0D9;shape=mxgraph.archimate4.element;appType=passive;archiType=square;archiDomain=application;archiBadge=1;" vertex="1" parent="1">
+          <mxGeometry x="500" y="280" width="150" height="65" as="geometry" />
+        </mxCell>
+        <mxCell id="cluster" value="App cluster" style="html=1;outlineConnect=0;whiteSpace=wrap;fillColor=#BCD9AE;shape=mxgraph.archimate4.element;appType=node;archiType=square;archiDomain=technology;archiBadge=1;" vertex="1" parent="1">
+          <mxGeometry x="270" y="400" width="150" height="65" as="geometry" />
+        </mxCell>
+        <mxCell id="serves-customer" style="html=1;rounded=0;endArrow=open;endFill=0;" edge="1" parent="1" source="ordering" target="customer">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="realizes-service" style="html=1;rounded=0;endArrow=block;endFill=0;endSize=9;dashed=1;dashPattern=6 4;" edge="1" parent="1" source="handle" target="ordering">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="triggers" style="html=1;rounded=0;endArrow=block;endFill=1;" edge="1" parent="1" source="received" target="handle">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="assigned" style="html=1;rounded=0;startArrow=oval;startFill=1;startSize=5;endArrow=block;endFill=1;" edge="1" parent="1" source="desk" target="handle">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="serves-process" style="html=1;rounded=0;endArrow=open;endFill=0;" edge="1" parent="1" source="app" target="handle">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="keeps-record" style="html=1;rounded=0;startArrow=open;startFill=0;endArrow=open;endFill=0;dashed=1;dashPattern=1 4;" edge="1" parent="1" source="app" target="record">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="serves-app" style="html=1;rounded=0;endArrow=open;endFill=0;" edge="1" parent="1" source="scanner" target="app">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="runs-app" style="html=1;rounded=0;endArrow=open;endFill=0;" edge="1" parent="1" source="cluster" target="app">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>`
+    },
+    {
       id: 'plantuml-sequence', tag: 'Sequence', kind: 'plantuml', title: 'Checkout Sequence',
       desc: 'An order placed, paid for and confirmed, with a failure branch.',
       code: `@startuml
@@ -1694,6 +1801,174 @@ title An Order
   infra -- { network storage };
   web -- { checkout catalog };
 }`
+    },
+    {
+      id: 'archimate-layered', tag: 'Layered', kind: 'archimate', title: 'Online Ordering',
+      desc: 'Business, application and technology in one view, and a second view of the application alone.',
+      code: `<?xml version="1.0" encoding="UTF-8"?>
+<model xmlns="http://www.opengroup.org/xsd/archimate/3.0/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.opengroup.org/xsd/archimate/3.0/ http://www.opengroup.org/xsd/archimate/3.1/archimate3_Diagram.xsd" identifier="online-ordering">
+  <name xml:lang="en">Online Ordering</name>
+  <elements>
+    <element identifier="customer" xsi:type="BusinessActor"><name xml:lang="en">Customer</name></element>
+    <element identifier="ordering" xsi:type="BusinessService"><name xml:lang="en">Ordering</name></element>
+    <element identifier="place-order" xsi:type="BusinessProcess"><name xml:lang="en">Place an order</name></element>
+    <element identifier="order" xsi:type="BusinessObject"><name xml:lang="en">Order</name></element>
+    <element identifier="order-api" xsi:type="ApplicationService"><name xml:lang="en">Order API</name></element>
+    <element identifier="shop" xsi:type="ApplicationComponent"><name xml:lang="en">Web shop</name></element>
+    <element identifier="order-record" xsi:type="DataObject"><name xml:lang="en">Order record</name></element>
+    <element identifier="cluster" xsi:type="Node"><name xml:lang="en">App cluster</name></element>
+    <element identifier="runtime" xsi:type="SystemSoftware"><name xml:lang="en">Container runtime</name></element>
+    <element identifier="database" xsi:type="Artifact"><name xml:lang="en">Orders database</name></element>
+  </elements>
+  <relationships>
+    <relationship identifier="r-serves-customer" source="ordering" target="customer" xsi:type="Serving" />
+    <relationship identifier="r-realizes-ordering" source="place-order" target="ordering" xsi:type="Realization" />
+    <relationship identifier="r-writes-order" source="place-order" target="order" xsi:type="Access" accessType="Write" />
+    <relationship identifier="r-serves-process" source="order-api" target="place-order" xsi:type="Serving" />
+    <relationship identifier="r-realizes-api" source="shop" target="order-api" xsi:type="Realization" />
+    <relationship identifier="r-keeps-record" source="shop" target="order-record" xsi:type="Access" accessType="ReadWrite" />
+    <relationship identifier="r-serves-shop" source="cluster" target="shop" xsi:type="Serving" />
+    <relationship identifier="r-has-runtime" source="cluster" target="runtime" xsi:type="Composition" />
+    <relationship identifier="r-realizes-record" source="database" target="order-record" xsi:type="Realization" />
+  </relationships>
+  <views>
+    <diagrams>
+      <view identifier="layered" xsi:type="Diagram">
+        <name xml:lang="en">Layered view</name>
+        <node identifier="n-customer" elementRef="customer" xsi:type="Element" x="40" y="40" w="140" h="60" />
+        <node identifier="n-ordering" elementRef="ordering" xsi:type="Element" x="260" y="40" w="140" h="60" />
+        <node identifier="n-place-order" elementRef="place-order" xsi:type="Element" x="260" y="150" w="140" h="60" />
+        <node identifier="n-order" elementRef="order" xsi:type="Element" x="480" y="150" w="140" h="60" />
+        <node identifier="n-order-api" elementRef="order-api" xsi:type="Element" x="260" y="270" w="140" h="60" />
+        <node identifier="n-shop" elementRef="shop" xsi:type="Element" x="260" y="380" w="140" h="60" />
+        <node identifier="n-order-record" elementRef="order-record" xsi:type="Element" x="480" y="380" w="140" h="60" />
+        <node identifier="n-cluster" elementRef="cluster" xsi:type="Element" x="220" y="500" w="220" h="120">
+          <node identifier="n-runtime" elementRef="runtime" xsi:type="Element" x="250" y="540" w="160" h="60" />
+        </node>
+        <node identifier="n-database" elementRef="database" xsi:type="Element" x="480" y="530" w="140" h="60" />
+        <node identifier="n-note" xsi:type="Label" x="40" y="150" w="150" h="80">
+          <label xml:lang="en">Business on top, the application under it, technology at the bottom.</label>
+        </node>
+        <connection identifier="c-serves-customer" relationshipRef="r-serves-customer" xsi:type="Relationship" source="n-ordering" target="n-customer" />
+        <connection identifier="c-realizes-ordering" relationshipRef="r-realizes-ordering" xsi:type="Relationship" source="n-place-order" target="n-ordering" />
+        <connection identifier="c-writes-order" relationshipRef="r-writes-order" xsi:type="Relationship" source="n-place-order" target="n-order" />
+        <connection identifier="c-serves-process" relationshipRef="r-serves-process" xsi:type="Relationship" source="n-order-api" target="n-place-order" />
+        <connection identifier="c-realizes-api" relationshipRef="r-realizes-api" xsi:type="Relationship" source="n-shop" target="n-order-api" />
+        <connection identifier="c-keeps-record" relationshipRef="r-keeps-record" xsi:type="Relationship" source="n-shop" target="n-order-record" />
+        <connection identifier="c-serves-shop" relationshipRef="r-serves-shop" xsi:type="Relationship" source="n-cluster" target="n-shop" />
+        <connection identifier="c-realizes-record" relationshipRef="r-realizes-record" xsi:type="Relationship" source="n-database" target="n-order-record" />
+      </view>
+      <view identifier="application" xsi:type="Diagram">
+        <name xml:lang="en">Application</name>
+        <node identifier="a-order-api" elementRef="order-api" xsi:type="Element" x="40" y="40" w="140" h="60" />
+        <node identifier="a-shop" elementRef="shop" xsi:type="Element" x="40" y="160" w="140" h="60" />
+        <node identifier="a-order-record" elementRef="order-record" xsi:type="Element" x="260" y="160" w="140" h="60" />
+        <connection identifier="a-realizes-api" relationshipRef="r-realizes-api" xsi:type="Relationship" source="a-shop" target="a-order-api" />
+        <connection identifier="a-keeps-record" relationshipRef="r-keeps-record" xsi:type="Relationship" source="a-shop" target="a-order-record" />
+      </view>
+    </diagrams>
+  </views>
+</model>`
+    },
+    {
+      id: 'archimate-motivation', tag: 'Motivation', kind: 'archimate', title: 'Why Self-Service',
+      desc: 'A stakeholder’s concern traced to a goal, an outcome, a principle and the requirements.',
+      code: `<?xml version="1.0" encoding="UTF-8"?>
+<model xmlns="http://www.opengroup.org/xsd/archimate/3.0/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.opengroup.org/xsd/archimate/3.0/ http://www.opengroup.org/xsd/archimate/3.1/archimate3_Diagram.xsd" identifier="self-service">
+  <name xml:lang="en">Why Self-Service</name>
+  <elements>
+    <element identifier="head" xsi:type="Stakeholder"><name xml:lang="en">Head of Support</name></element>
+    <element identifier="volume" xsi:type="Driver"><name xml:lang="en">Rising ticket volume</name></element>
+    <element identifier="status" xsi:type="Assessment"><name xml:lang="en">Half of all tickets ask where an order is</name></element>
+    <element identifier="fewer" xsi:type="Goal"><name xml:lang="en">Fewer status tickets</name></element>
+    <element identifier="down" xsi:type="Outcome"><name xml:lang="en">Status tickets down by 40%</name></element>
+    <element identifier="answers" xsi:type="Principle"><name xml:lang="en">Answer before the question is asked</name></element>
+    <element identifier="tracking" xsi:type="Requirement"><name xml:lang="en">Order tracking page</name></element>
+    <element identifier="emails" xsi:type="Requirement"><name xml:lang="en">Emails when a delivery is late</name></element>
+  </elements>
+  <relationships>
+    <relationship identifier="r-concern" source="head" target="volume" xsi:type="Association" />
+    <relationship identifier="r-assessed" source="volume" target="status" xsi:type="Association" />
+    <relationship identifier="r-leads" source="status" target="fewer" xsi:type="Influence" modifier="+" />
+    <relationship identifier="r-outcome" source="down" target="fewer" xsi:type="Realization" />
+    <relationship identifier="r-principle" source="answers" target="down" xsi:type="Realization" />
+    <relationship identifier="r-tracking" source="tracking" target="answers" xsi:type="Realization" />
+    <relationship identifier="r-emails" source="emails" target="answers" xsi:type="Realization" />
+  </relationships>
+  <views>
+    <diagrams>
+      <view identifier="motivation" xsi:type="Diagram">
+        <name xml:lang="en">Motivation</name>
+        <node identifier="n-head" elementRef="head" xsi:type="Element" x="40" y="40" w="170" h="65" />
+        <node identifier="n-volume" elementRef="volume" xsi:type="Element" x="270" y="40" w="170" h="65" />
+        <node identifier="n-status" elementRef="status" xsi:type="Element" x="500" y="40" w="210" h="70" />
+        <node identifier="n-fewer" elementRef="fewer" xsi:type="Element" x="500" y="170" w="210" h="65" />
+        <node identifier="n-down" elementRef="down" xsi:type="Element" x="500" y="290" w="210" h="70" />
+        <node identifier="n-answers" elementRef="answers" xsi:type="Element" x="260" y="290" w="190" h="70" />
+        <node identifier="n-tracking" elementRef="tracking" xsi:type="Element" x="40" y="240" w="170" h="65" />
+        <node identifier="n-emails" elementRef="emails" xsi:type="Element" x="40" y="340" w="170" h="65" />
+        <connection identifier="c-concern" relationshipRef="r-concern" xsi:type="Relationship" source="n-head" target="n-volume" />
+        <connection identifier="c-assessed" relationshipRef="r-assessed" xsi:type="Relationship" source="n-volume" target="n-status" />
+        <connection identifier="c-leads" relationshipRef="r-leads" xsi:type="Relationship" source="n-status" target="n-fewer" />
+        <connection identifier="c-outcome" relationshipRef="r-outcome" xsi:type="Relationship" source="n-down" target="n-fewer" />
+        <connection identifier="c-principle" relationshipRef="r-principle" xsi:type="Relationship" source="n-answers" target="n-down" />
+        <connection identifier="c-tracking" relationshipRef="r-tracking" xsi:type="Relationship" source="n-tracking" target="n-answers" />
+        <connection identifier="c-emails" relationshipRef="r-emails" xsi:type="Relationship" source="n-emails" target="n-answers" />
+      </view>
+    </diagrams>
+  </views>
+</model>`
+    },
+    {
+      id: 'archimate-migration', tag: 'Migration', kind: 'archimate', title: 'Moving to the Cloud',
+      desc: 'Plateaus from today to the target, the gap between them, and the work that closes it.',
+      code: `<?xml version="1.0" encoding="UTF-8"?>
+<model xmlns="http://www.opengroup.org/xsd/archimate/3.0/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.opengroup.org/xsd/archimate/3.0/ http://www.opengroup.org/xsd/archimate/3.1/archimate3_Diagram.xsd" identifier="cloud-move">
+  <name xml:lang="en">Moving to the Cloud</name>
+  <elements>
+    <element identifier="today" xsi:type="Plateau"><name xml:lang="en">Today: our own data centre</name></element>
+    <element identifier="hybrid" xsi:type="Plateau"><name xml:lang="en">Next year: hybrid</name></element>
+    <element identifier="target" xsi:type="Plateau"><name xml:lang="en">Target: all in the cloud</name></element>
+    <element identifier="gap" xsi:type="Gap"><name xml:lang="en">Databases still on our own servers</name></element>
+    <element identifier="web" xsi:type="WorkPackage"><name xml:lang="en">Rebuild the web tier</name></element>
+    <element identifier="data" xsi:type="WorkPackage"><name xml:lang="en">Move the databases</name></element>
+    <element identifier="runbook" xsi:type="Deliverable"><name xml:lang="en">Migration runbook</name></element>
+    <element identifier="cutover" xsi:type="ImplementationEvent"><name xml:lang="en">Cut-over weekend</name></element>
+  </elements>
+  <relationships>
+    <relationship identifier="r-first" source="today" target="hybrid" xsi:type="Triggering" />
+    <relationship identifier="r-second" source="hybrid" target="target" xsi:type="Triggering" />
+    <relationship identifier="r-gap-from" source="gap" target="hybrid" xsi:type="Association" />
+    <relationship identifier="r-gap-to" source="gap" target="target" xsi:type="Association" />
+    <relationship identifier="r-web" source="web" target="hybrid" xsi:type="Realization" />
+    <relationship identifier="r-runbook" source="data" target="runbook" xsi:type="Realization" />
+    <relationship identifier="r-target" source="runbook" target="target" xsi:type="Realization" />
+    <relationship identifier="r-cutover" source="data" target="cutover" xsi:type="Triggering" />
+  </relationships>
+  <views>
+    <diagrams>
+      <view identifier="roadmap" xsi:type="Diagram">
+        <name xml:lang="en">Roadmap</name>
+        <node identifier="n-today" elementRef="today" xsi:type="Element" x="40" y="40" w="170" h="65" />
+        <node identifier="n-hybrid" elementRef="hybrid" xsi:type="Element" x="290" y="40" w="170" h="65" />
+        <node identifier="n-target" elementRef="target" xsi:type="Element" x="540" y="40" w="170" h="65" />
+        <node identifier="n-gap" elementRef="gap" xsi:type="Element" x="415" y="160" w="170" h="65" />
+        <node identifier="n-web" elementRef="web" xsi:type="Element" x="165" y="160" w="170" h="65" />
+        <node identifier="n-data" elementRef="data" xsi:type="Element" x="290" y="290" w="170" h="65" />
+        <node identifier="n-runbook" elementRef="runbook" xsi:type="Element" x="540" y="290" w="170" h="65" />
+        <node identifier="n-cutover" elementRef="cutover" xsi:type="Element" x="40" y="290" w="170" h="65" />
+        <connection identifier="c-first" relationshipRef="r-first" xsi:type="Relationship" source="n-today" target="n-hybrid" />
+        <connection identifier="c-second" relationshipRef="r-second" xsi:type="Relationship" source="n-hybrid" target="n-target" />
+        <connection identifier="c-gap-from" relationshipRef="r-gap-from" xsi:type="Relationship" source="n-gap" target="n-hybrid" />
+        <connection identifier="c-gap-to" relationshipRef="r-gap-to" xsi:type="Relationship" source="n-gap" target="n-target" />
+        <connection identifier="c-web" relationshipRef="r-web" xsi:type="Relationship" source="n-web" target="n-hybrid" />
+        <connection identifier="c-runbook" relationshipRef="r-runbook" xsi:type="Relationship" source="n-data" target="n-runbook" />
+        <connection identifier="c-target" relationshipRef="r-target" xsi:type="Relationship" source="n-runbook" target="n-target" />
+        <connection identifier="c-cutover" relationshipRef="r-cutover" xsi:type="Relationship" source="n-data" target="n-cutover" />
+      </view>
+    </diagrams>
+  </views>
+</model>`
     }
   ];
 
@@ -1702,6 +1977,7 @@ title An Order
     { kind: 'mermaid', label: 'Mermaid' },
     { kind: 'plantuml', label: 'PlantUML' },
     { kind: 'dot', label: 'Graphviz' },
+    { kind: 'archimate', label: 'ArchiMate' },
     { kind: 'drawio', label: 'draw.io' }
   ].map((g) => ({ ...g, list: TEMPLATES.filter((t) => (t.kind || 'mermaid') === g.kind) }));
 
@@ -1850,7 +2126,9 @@ title An Order
 
   const appEl = $('app');
   const code = $('code');
-  const docIsDrawio = () => isDrawio(code.value);
+  const docIsDrawio = () => kindOf(code.value) === 'drawio';
+  const docIsArchimate = () => kindOf(code.value) === 'archimate';
+  const docHasPages = () => hasPages(kindOf(code.value));
   const docIsMermaid = () => kindOf(code.value) === 'mermaid';
   const oneOf = (list, value, fallback) => (list.some((o) => o.value === value) ? value : fallback);
 
@@ -3277,7 +3555,7 @@ title An Order
   let mermaid = null;
   let hasMermaid = false;
   let mermaidLabel = '';        // the Mermaid version, for the status bar
-  let docKind = 'mermaid';      // what the last render took the document for: 'mermaid', 'drawio', 'plantuml' or 'dot'
+  let docKind = 'mermaid';      // what the last render took the document for: 'mermaid', 'drawio', 'plantuml', 'dot' or 'archimate'
   // What the draw.io viewer said about the file when it last drew it, and the layers switched since.
   const drawio = {
     version: '',
@@ -3435,7 +3713,7 @@ title An Order
     emptyMsg.hidden = false;
     errorMsg.hidden = true;
     problemEl.hidden = true;
-    setChip(note ? 'draw.io' : 'Empty', note ? 'drawio' : 'none');
+    setChip(note ? (docKind === 'archimate' ? 'ArchiMate' : 'draw.io') : 'Empty', note ? docKind : 'none');
     placePick();
     setLive('idle', note ? 'Empty page' : 'Waiting for input');
     $('st-dims').textContent = '';
@@ -3550,6 +3828,7 @@ title An Order
 
   function updateEngineLabel() {
     $('st-engine').textContent = docKind === 'drawio' ? (drawio.version ? 'draw.io ' + drawio.version : '')
+      : docKind === 'archimate' ? (drawio.version ? 'ArchiMate · draw.io ' + drawio.version : '')
       : docKind === 'plantuml' ? (plantumlReady ? 'PlantUML ' + PLANTUML_VERSION : '')
       : docKind === 'dot' ? (graphvizVersion ? 'Graphviz ' + graphvizVersion : '')
       : mermaidLabel;
@@ -3570,6 +3849,7 @@ title An Order
     }
     applyCanvasLook();
     if (kind === 'drawio') { await renderDrawio(seq, src); return; }
+    if (kind === 'archimate') { await renderArchimate(seq, src); return; }
     if (kind === 'plantuml') { await renderPlantuml(seq, src); return; }
     if (kind === 'dot') { await renderDot(seq, src); return; }
     if (!hasMermaid) {
@@ -3907,8 +4187,8 @@ title An Order
   const DRAWIO_BLANK = '<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/></root></mxGraphModel>';
   const parseXml = (text) => new DOMParser().parseFromString(text, 'text/xml');
 
-  // Returns the root element of a draw.io file. An error for broken XML carries `line`.
-  function parseDrawio(src) {
+  // Returns the root element of an XML file. An error for broken XML carries `line`.
+  function xmlRoot(src) {
     // The editor may start with blank lines; XML that opens with a declaration may not.
     const lead = src.length - src.trimStart().length;
     const doc = parseXml(src.slice(lead));
@@ -3926,7 +4206,12 @@ title An Order
       err.column = m ? Number(m[2]) : f ? Number(f[3]) : null;
       throw err;
     }
-    const root = doc.documentElement;
+    return doc.documentElement;
+  }
+
+  // Returns the root element of a draw.io file.
+  function parseDrawio(src) {
+    const root = xmlRoot(src);
     const fail = (message) => { throw Object.assign(new Error(message), { notDiagram: true }); };
     if (root.nodeName === 'mxfile') {
       if (!root.getElementsByTagName('diagram').length) fail('This file has no pages. An <mxfile> holds one <diagram> for each page.');
@@ -3962,7 +4247,7 @@ title An Order
         summary: err.line ? `The XML has an error on line ${err.line}. Fix it to see the preview.` : raw.slice(0, 220)
       };
     }
-    if (err && err.notDiagram) return { title: 'Not a draw.io diagram', line: null, detail: raw, summary: raw };
+    if (err && err.notDiagram) return { title: err.title || 'Not a draw.io diagram', line: null, detail: raw, summary: raw };
     return { title: 'Can’t draw this diagram', line: null, detail: raw, summary: raw.split('\n')[0].slice(0, 220) };
   }
 
@@ -4086,7 +4371,7 @@ title An Order
   // the editor too; chosen by moving the caret there, the editor stays as it is.
   function setDrawioPage(index, reveal = true) {
     const count = drawio.pages.length;
-    if (docKind !== 'drawio' || count < 2) return Promise.resolve();
+    if (!hasPages(docKind) || count < 2) return Promise.resolve();
     state.drawioPage = ((index % count) + count) % count;
     drawio.layerChoices.clear();
     hasDiagram = false;
@@ -4119,6 +4404,366 @@ title An Order
     } catch (err) {
       toast(describeDrawioError(err).summary, 'error');
     }
+  }
+
+  /* ============================================================
+     ARCHIMATE — models in The Open Group's exchange format, or in Archi's own
+     ============================================================ */
+  // ArchiMate is a language with file formats, and has no engine of its own to draw it. A model
+  // file holds its views, each of which says where its elements sit: a view is written out as a
+  // draw.io page that uses draw.io's ArchiMate shapes, and draw.io's viewer draws that.
+  const XSI_NS = 'http://www.w3.org/2001/XMLSchema-instance';
+  // Archi's own files name the tool in their namespace; the others are in the exchange format.
+  const archimateIsArchi = (src) => /archimatetool\.com\/archimate/.test(src.slice(0, 4000));
+
+  // What tools paint the elements of each part of the language with, unless a view says otherwise.
+  const ARCHIMATE_FILL = {
+    business: '#FFFFB5', application: '#B5FFFF', technology: '#C9E7B7', motivation: '#CCCCFF', strategy: '#F5DEAA',
+    implementation: '#FFE0E0', plateau: '#E0FFE0', location: '#FBB875', common: '#E5DFD3', unknown: '#E6E6E6'
+  };
+  // Each element as draw.io's ArchiMate library draws it: the icon in its corner and the corners
+  // of its box, which are square for structure, round for behaviour and cut for motivation.
+  const ARCHIMATE_SHAPES = (() => {
+    const table = {};
+    const add = (fill, corners, icons) => { for (const [type, icon] of Object.entries(icons)) table[type] = { icon, corners, fill }; };
+    const behaviour = (prefix) => ({ [prefix + 'Process']: 'proc', [prefix + 'Function']: 'func', [prefix + 'Interaction']: 'interaction', [prefix + 'Event']: 'event', [prefix + 'Service']: 'serv' });
+    add('business', 'square', { BusinessActor: 'actor', BusinessRole: 'role', BusinessCollaboration: 'collab', BusinessInterface: 'interface', BusinessObject: 'passive', Contract: 'contract', Representation: 'representation', Product: 'product' });
+    add('business', 'rounded', behaviour('Business'));
+    add('application', 'square', { ApplicationComponent: 'comp', ApplicationCollaboration: 'collab', ApplicationInterface: 'interface', DataObject: 'passive' });
+    add('application', 'rounded', behaviour('Application'));
+    add('technology', 'square', {
+      Node: 'node', Device: 'device', SystemSoftware: 'sysSw', TechnologyCollaboration: 'collab', TechnologyInterface: 'interface', Path: 'path',
+      CommunicationNetwork: 'netw', Artifact: 'artifact', Equipment: 'equipment', Facility: 'facility', DistributionNetwork: 'distribution', Material: 'material'
+    });
+    add('technology', 'rounded', behaviour('Technology'));
+    add('motivation', 'oct', {
+      Stakeholder: 'role', Driver: 'driver', Assessment: 'assess', Goal: 'goal', Outcome: 'outcome', Principle: 'principle',
+      Requirement: 'requirement', Constraint: 'constraint', Meaning: 'meaning', Value: 'amValue'
+    });
+    add('strategy', 'square', { Resource: 'resource' });
+    add('strategy', 'rounded', { Capability: 'capability', ValueStream: 'valueStream', CourseOfAction: 'course' });
+    add('implementation', 'square', { Deliverable: 'deliverable' });
+    add('implementation', 'rounded', { WorkPackage: 'workPackage', ImplementationEvent: 'event' });
+    add('plateau', 'square', { Plateau: 'plateau', Gap: 'gap' });
+    add('location', 'square', { Location: 'location' });
+    // ArchiMate 4 has one process, function, service and event for all of its domains, and one
+    // role and collaboration, in a domain common to them. No file format carries a version 4
+    // model yet: these are its names, read for when one does, and drawn with draw.io's shape
+    // for that version.
+    add('common', 'square', { Role: 'role', Collaboration: 'collab' });
+    add('common', 'rounded', { Process: 'proc', Function: 'func', Service: 'serv', Event: 'event' });
+    for (const type of ['Role', 'Collaboration', 'Process', 'Function', 'Service', 'Event']) table[type].four = true;
+    return table;
+  })();
+  // Each relationship as the line that ArchiMate gives it.
+  const ARCHIMATE_LINES = {
+    Composition: 'startArrow=diamondThin;startFill=1;startSize=10;endArrow=none;',
+    Aggregation: 'startArrow=diamondThin;startFill=0;startSize=10;endArrow=none;',
+    Assignment: 'startArrow=oval;startFill=1;startSize=5;endArrow=block;endFill=1;',
+    Realization: 'endArrow=block;endFill=0;endSize=9;dashed=1;dashPattern=6 4;',
+    Serving: 'endArrow=open;endFill=0;',
+    Access: 'endArrow=none;dashed=1;dashPattern=1 4;',
+    Influence: 'endArrow=open;endFill=0;dashed=1;dashPattern=6 4;',
+    Triggering: 'endArrow=block;endFill=1;',
+    Flow: 'endArrow=block;endFill=1;dashed=1;dashPattern=6 4;',
+    Specialization: 'endArrow=block;endFill=0;endSize=9;',
+    Association: 'endArrow=none;'
+  };
+  // What ArchiMate 2 called some of these, for the files that still do.
+  const ARCHIMATE_LINE_NAMES = { UsedBy: 'Serving', Realisation: 'Realization', Specialisation: 'Specialization' };
+  const ARCHIMATE_OLD_NAMES = {
+    InfrastructureService: 'TechnologyService', InfrastructureInterface: 'TechnologyInterface', InfrastructureFunction: 'TechnologyFunction',
+    Network: 'CommunicationNetwork', CommunicationPath: 'Path'
+  };
+  // Which ends of an access line carry an arrow: the element that is read from, written to or both.
+  const ARCHIMATE_ACCESS = {
+    Write: 'endArrow=open;endFill=0;',
+    Read: 'startArrow=open;startFill=0;',
+    ReadWrite: 'startArrow=open;startFill=0;endArrow=open;endFill=0;'
+  };
+
+  const kidsNamed = (el, name) => Array.from(el.children).filter((kid) => kid.localName === name);
+  const xsiType = (el) => (el.getAttributeNS(XSI_NS, 'type') || el.getAttribute('xsi:type') || '').replace(/^.*:/, '');
+  const firstText = (el, name) => { const kid = kidsNamed(el, name)[0]; return kid ? kid.textContent.trim() : ''; };
+  // The exchange format names a thing in <name>; its version for ArchiMate 2 did in <label>, and
+  // wrote elementref where the later one writes elementRef.
+  const nameText = (el) => firstText(el, 'name') || firstText(el, 'label');
+  const refTo = (el, what) => el.getAttribute(what + 'Ref') || el.getAttribute(what + 'ref');
+  // A colour as a file gives it, if it is one: nothing else may reach a shape's style.
+  const hexColour = (value) => (/^#[0-9a-f]{6}$/i.test(value || '') ? value : null);
+  const rgbColour = (el) => (el ? '#' + ['r', 'g', 'b'].map((part) => clamp(Math.round(Number(el.getAttribute(part)) || 0), 0, 255).toString(16).padStart(2, '0')).join('') : null);
+
+  // The views of a model in the exchange format. A view places its nodes on the page, a nested
+  // node included; here each is kept by its distance from the node around it, as draw.io wants.
+  function archimateExchangeViews(root) {
+    const elements = new Map();
+    for (const group of kidsNamed(root, 'elements')) {
+      for (const el of kidsNamed(group, 'element')) elements.set(el.getAttribute('identifier'), { type: xsiType(el), name: nameText(el) });
+    }
+    const relations = new Map();
+    for (const group of kidsNamed(root, 'relationships')) {
+      for (const el of kidsNamed(group, 'relationship')) {
+        relations.set(el.getAttribute('identifier'), {
+          type: xsiType(el).replace(/Relationship$/, ''), name: nameText(el), access: el.getAttribute('accessType'),
+          modifier: el.getAttribute('modifier'), directed: el.getAttribute('isDirected') === 'true'
+        });
+      }
+    }
+    const styleOf = (el) => {
+      const style = kidsNamed(el, 'style')[0];
+      const font = style && kidsNamed(style, 'font')[0];
+      return {
+        fill: style ? rgbColour(kidsNamed(style, 'fillColor')[0]) : null,
+        stroke: style ? rgbColour(kidsNamed(style, 'lineColor')[0]) : null,
+        ink: font ? rgbColour(kidsNamed(font, 'color')[0]) : null
+      };
+    };
+    const readNode = (el, left, top) => {
+      const x = Number(el.getAttribute('x')) || 0;
+      const y = Number(el.getAttribute('y')) || 0;
+      const of = elements.get(refTo(el, 'element'));
+      const junction = !!of && /Junction$/.test(of.type);
+      return {
+        id: el.getAttribute('identifier') || '',
+        kind: junction ? 'junction' : of ? 'element' : xsiType(el) === 'Container' || el.getAttribute('type') === 'group' ? 'group' : 'note',
+        type: of ? of.type : '',
+        label: junction ? '' : of ? of.name : firstText(el, 'label'),
+        x: x - left, y: y - top, w: Number(el.getAttribute('w')) || 120, h: Number(el.getAttribute('h')) || 55,
+        ...styleOf(el),
+        kids: kidsNamed(el, 'node').map((kid) => readNode(kid, x, y))
+      };
+    };
+    const views = [];
+    for (const all of kidsNamed(root, 'views')) {
+      // The views are in <diagrams>; the version for ArchiMate 2 had them in <views> itself.
+      for (const diagrams of [all, ...kidsNamed(all, 'diagrams')]) {
+        for (const view of kidsNamed(diagrams, 'view')) {
+          views.push({
+            name: nameText(view) || `View ${views.length + 1}`,
+            nodes: kidsNamed(view, 'node').map((el) => readNode(el, 0, 0)),
+            lines: kidsNamed(view, 'connection').map((el) => {
+              const of = relations.get(refTo(el, 'relationship'));
+              return {
+                id: el.getAttribute('identifier') || '',
+                type: of ? of.type : '',
+                label: of ? [of.name, of.type === 'Influence' ? of.modifier : ''].filter(Boolean).join(' ') : firstText(el, 'label'),
+                access: of ? of.access : null, directed: !!of && of.directed,
+                from: el.getAttribute('source'), to: el.getAttribute('target'),
+                points: kidsNamed(el, 'bendpoint').map((p) => [Number(p.getAttribute('x')) || 0, Number(p.getAttribute('y')) || 0]),
+                stroke: styleOf(el).stroke
+              };
+            })
+          });
+        }
+      }
+    }
+    return { views };
+  }
+
+  // The views of a model that Archi saved. Its nodes are already placed from the corner of the
+  // node around them. A bend of a line is kept as its distance from the middle of each end, and
+  // lies between the two places those give, further along the line for each bend after the first.
+  function archimateArchiViews(root) {
+    const things = new Map();   // elements and relationships, by id
+    const diagrams = [];
+    for (const el of Array.from(root.getElementsByTagName('element'))) {
+      if (xsiType(el) === 'ArchimateDiagramModel') diagrams.push(el);
+      else things.set(el.getAttribute('id'), el);
+    }
+    const names = new Map(diagrams.map((el) => [el.getAttribute('id'), el.getAttribute('name') || '']));
+    const ACCESS = ['Write', 'Read', 'Access', 'ReadWrite'];
+    const views = diagrams.map((diagram, i) => {
+      const boxes = new Map();   // node id -> where it is on the page, for the bends
+      const joined = [];
+      const collect = (el) => { for (const line of kidsNamed(el, 'sourceConnection')) { joined.push(line); collect(line); } };
+      const readNode = (el, left, top) => {
+        const bounds = kidsNamed(el, 'bounds')[0];
+        const at = (name) => (bounds ? Number(bounds.getAttribute(name)) || 0 : 0);
+        const x = at('x');
+        const y = at('y');
+        const w = at('width') > 0 ? at('width') : 120;
+        const h = at('height') > 0 ? at('height') : 55;
+        const kind = xsiType(el);
+        const of = things.get(el.getAttribute('archimateElement'));
+        const type = of ? xsiType(of) : '';
+        const id = el.getAttribute('id') || '';
+        boxes.set(id, [left + x, top + y, w, h]);
+        collect(el);
+        return {
+          id,
+          kind: type === 'Junction' ? 'junction' : of ? 'element' : kind === 'Group' ? 'group' : 'note',
+          type: type === 'Junction' ? (of.getAttribute('type') === 'or' ? 'OrJunction' : 'AndJunction') : type,
+          label: type === 'Junction' ? '' : of ? of.getAttribute('name') || ''
+            : kind === 'DiagramModelReference' ? names.get(el.getAttribute('model')) || ''
+              : kind === 'Group' ? el.getAttribute('name') || '' : firstText(el, 'content') || el.getAttribute('name') || '',
+          x, y, w, h,
+          fill: hexColour(el.getAttribute('fillColor')), stroke: hexColour(el.getAttribute('lineColor')), ink: hexColour(el.getAttribute('fontColor')),
+          kids: kidsNamed(el, 'child').map((kid) => readNode(kid, left + x, top + y))
+        };
+      };
+      const nodes = kidsNamed(diagram, 'child').map((el) => readNode(el, 0, 0));
+      const lines = joined.map((el) => {
+        // Archi wrote `relationship` here before it wrote `archimateRelationship`.
+        const of = things.get(el.getAttribute('archimateRelationship') || el.getAttribute('relationship'));
+        const type = of ? xsiType(of).replace(/Relationship$/, '') : '';
+        const from = el.getAttribute('source');
+        const to = el.getAttribute('target');
+        const a = boxes.get(from);
+        const b = boxes.get(to);
+        const bends = kidsNamed(el, 'bendpoint');
+        return {
+          id: el.getAttribute('id') || '',
+          type,
+          label: of ? [of.getAttribute('name'), type === 'Influence' ? of.getAttribute('strength') : ''].filter(Boolean).join(' ') : el.getAttribute('name') || '',
+          access: type === 'Access' ? ACCESS[Number(of.getAttribute('accessType')) || 0] : null,
+          directed: !!of && of.getAttribute('directed') === 'true',
+          from, to,
+          points: a && b ? bends.map((bend, n) => {
+            const part = (n + 1) / (bends.length + 1);
+            const off = (name) => Number(bend.getAttribute(name)) || 0;
+            return [
+              Math.round((a[0] + a[2] / 2 + off('startX')) * (1 - part) + (b[0] + b[2] / 2 + off('endX')) * part),
+              Math.round((a[1] + a[3] / 2 + off('startY')) * (1 - part) + (b[1] + b[3] / 2 + off('endY')) * part)
+            ];
+          }) : [],
+          stroke: hexColour(el.getAttribute('lineColor'))
+        };
+      });
+      return { name: diagram.getAttribute('name') || `View ${i + 1}`, nodes, lines };
+    });
+    return { views };
+  }
+
+  function archimateNodeStyle(node) {
+    const paint = (fill) => (fill ? `fillColor=${fill};` : '') + (node.stroke ? `strokeColor=${node.stroke};` : '') + (node.ink ? `fontColor=${node.ink};` : '');
+    if (node.kind === 'junction') return `ellipse;html=1;fillColor=${node.type === 'OrJunction' ? '#ffffff' : '#000000'};strokeColor=#000000;`;
+    if (node.kind === 'note') return 'shape=note;size=12;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=6;' + paint(node.fill);
+    if (node.kind === 'group') return 'rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacingLeft=8;spacingTop=2;fontStyle=1;' + paint(node.fill || '#EEF0F0');
+    if (node.type === 'Grouping') {
+      return 'html=1;outlineConnect=0;whiteSpace=wrap;shape=mxgraph.archimate3.grouping;dashed=1;align=left;verticalAlign=top;spacingLeft=8;' + paint(node.fill || 'none');
+    }
+    // An element this table doesn't know is drawn as a plain box: its name still says what it is.
+    const shape = ARCHIMATE_SHAPES[ARCHIMATE_OLD_NAMES[node.type] || node.type] || { icon: 'generic', corners: 'square', fill: 'unknown' };
+    return `html=1;outlineConnect=0;whiteSpace=wrap;shape=${shape.four ? 'mxgraph.archimate4.element;archiDomain=common' : 'mxgraph.archimate3.application'};appType=${shape.icon};archiType=${shape.corners};`
+      + paint(node.fill || ARCHIMATE_FILL[shape.fill])
+      + (node.kids.length ? 'verticalAlign=top;spacingTop=2;' : '');   // the name clears what the element holds
+  }
+
+  function archimateLineStyle(line) {
+    const type = ARCHIMATE_LINE_NAMES[line.type] || line.type;
+    let look = ARCHIMATE_LINES[type] || 'endArrow=none;';
+    if (type === 'Access') look += ARCHIMATE_ACCESS[line.access] || '';
+    if (type === 'Association' && line.directed) look += 'endArrow=open;endFill=0;';
+    return 'html=1;rounded=0;labelBackgroundColor=default;fontSize=11;' + look + (line.stroke ? `strokeColor=${line.stroke};` : '');
+  }
+
+  const xmlAttr = (text) => String(text).replace(/[&<>"\n\r\t]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', '\n': '&#10;', '\r': '', '\t': ' ' }[c]));
+
+  // The model as a draw.io file: a page for each view, in the order of the file, and each shape
+  // and line under the id that its node or connection has there.
+  function archimateAsDrawio(src) {
+    const root = xmlRoot(src);
+    const fail = (message) => { throw Object.assign(new Error(message), { notDiagram: true, title: 'Not an ArchiMate model' }); };
+    if (root.localName !== 'model') fail(`An ArchiMate model starts with <model>. This file starts with <${root.nodeName}>.`);
+    const { views } = archimateIsArchi(src) ? archimateArchiViews(root) : archimateExchangeViews(root);
+    if (!views.length) {
+      throw Object.assign(new Error('This model has no views. A view is a diagram of the model, and the views of a file are what allograph draws.'), { notDiagram: true, title: 'No views to draw' });
+    }
+    const cellId = (id) => xmlAttr(id === '0' || id === '1' ? 'node-' + id : id);   // draw.io keeps those two for itself
+    const label = (text) => xmlAttr(esc(String(text || '')).replace(/\r?\n/g, '<br>'));
+    const out = ['<mxfile host="allograph">'];
+    views.forEach((view, i) => {
+      out.push(
+        `  <diagram id="view-${i + 1}" name="${xmlAttr(view.name)}">`,
+        '    <mxGraphModel dx="800" dy="600" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1169" pageHeight="827" math="0" shadow="0">',
+        '      <root>',
+        '        <mxCell id="0" />',
+        '        <mxCell id="1" parent="0" />'
+      );
+      const put = (node, parent) => {
+        out.push(
+          `        <mxCell id="${cellId(node.id)}" value="${label(node.label)}" style="${archimateNodeStyle(node)}" vertex="1" parent="${parent}">`,
+          `          <mxGeometry x="${node.x}" y="${node.y}" width="${node.w}" height="${node.h}" as="geometry" />`,
+          '        </mxCell>'
+        );
+        for (const kid of node.kids) put(kid, cellId(node.id));
+      };
+      for (const node of view.nodes) put(node, '1');
+      for (const line of view.lines) {
+        out.push(`        <mxCell id="${cellId(line.id)}" value="${label(line.label)}" style="${archimateLineStyle(line)}" edge="1" parent="1" source="${cellId(line.from || '')}" target="${cellId(line.to || '')}">`);
+        if (line.points.length) {
+          out.push('          <mxGeometry relative="1" as="geometry">', '            <Array as="points">');
+          for (const [x, y] of line.points) out.push(`              <mxPoint x="${x}" y="${y}" />`);
+          out.push('            </Array>', '          </mxGeometry>');
+        } else {
+          out.push('          <mxGeometry relative="1" as="geometry" />');
+        }
+        out.push('        </mxCell>');
+      }
+      out.push('      </root>', '    </mxGraphModel>', '  </diagram>');
+    });
+    out.push('</mxfile>');
+    return out.join('\n');
+  }
+
+  async function renderArchimate(seq, src) {
+    setLive('busy', drawio.version ? 'Rendering…' : 'Loading draw.io…');
+    setBusy(true);
+    try {
+      await loadDrawio();
+    } catch (err) {
+      if (seq === renderSeq) showEngineMissing('The draw.io viewer', DRAWIO_FILES[0], err);
+      return;
+    }
+    if (seq !== renderSeq) return;
+    updateEngineLabel();
+    let drawn = null;
+    let failure = null;
+    const t0 = performance.now();
+    try {
+      drawn = drawDrawio(archimateAsDrawio(src), state.drawioPage, state.uiTheme, null, true);
+    } catch (err) {
+      failure = err;
+    }
+    const elapsed = performance.now() - t0;
+    setBusy(false);
+    lastRenderMs = elapsed;
+    drawio.compressed = false;
+    drawio.layers = [];   // a view has no layers
+    if (failure) {
+      showProblem(describeDrawioError(failure));
+      setChip(failure.xml ? 'XML' : 'ArchiMate', 'archimate');
+      syncDrawioControls();
+      return;
+    }
+    drawio.pages = drawn.pages;
+    drawio.shapes = drawn.shapes;
+    if (drawn.page !== state.drawioPage) { state.drawioPage = drawn.page; persist(); }
+    applyCanvasLook();
+    syncDrawioControls();
+    if (drawn.empty) {
+      const page = drawn.pages[drawn.page];
+      showEmpty(`${page ? `“${page.name}”` : 'This view'} has nothing in it yet.`);
+      return;
+    }
+    outEl.replaceChildren(drawn.svg);
+    presentDiagram('ArchiMate', elapsed, null);
+  }
+
+  // Opens the views of the model as the pages of a draw.io file, which draw.io can then edit.
+  async function archimateToDrawio() {
+    if (!docIsArchimate()) { toast('This works on an ArchiMate model', 'info'); return; }
+    let xml;
+    try {
+      xml = archimateAsDrawio(code.value);
+    } catch (err) {
+      toast(describeDrawioError(err).summary, 'error');
+      return;
+    }
+    if (!(await confirmDiscard('Converting to draw.io'))) return;
+    const pages = (xml.match(/<diagram\b/g) || []).length;
+    loadDocument(xml, baseName(state.fileName) + '.drawio', null, false);
+    toast(`Converted ${pages} view${pages === 1 ? '' : 's'} to draw.io`);
   }
 
   /* Mermaid to draw.io. draw.io reads Mermaid itself: the converter behind its Insert > Mermaid
@@ -4864,17 +5509,28 @@ title An Order
   const pickEl = $('pick');
   let picked = null;   // the id of the marked cell
 
+  // Where each page starts in the editor's text: a <diagram> of a draw.io file, a view of an
+  // ArchiMate model.
+  const pageStarts = (src) => [...src.matchAll(
+    docKind !== 'archimate' ? /<diagram\b/g : archimateIsArchi(src) ? /<element\b[^<>]*\sxsi:type="archimate:ArchimateDiagramModel"/g : /<view\b/g
+  )].map((m) => m.index);
+
   // Where the page shown starts and ends in the editor's text.
   function drawioPageRange(src) {
-    const starts = [...src.matchAll(/<diagram\b/g)].map((m) => m.index);
+    const starts = pageStarts(src);
     if (!starts.length) return [0, src.length];
     const i = clamp(state.drawioPage, 0, starts.length - 1);
     return [starts[i], i + 1 < starts.length ? starts[i + 1] : src.length];
   }
 
+  // The tags that the shapes and lines of a drawing come from, and the attribute with their id:
+  // the cells of a draw.io file, or the nodes and connections of a view of an ArchiMate model.
+  const sourceTags = (src) => (docKind !== 'archimate' ? [['mxCell', 'UserObject', 'object'], 'id']
+    : archimateIsArchi(src) ? [['child', 'sourceConnection'], 'id'] : [['node', 'connection'], 'identifier']);
+
   // The last of these tags that opens at or before `pos`, no earlier than `from`:
   // { at, name, id, end }, where `end` is where the element closes.
-  function lastOpening(src, pos, from, names) {
+  function lastOpening(src, pos, from, names, idName = 'id') {
     let at = -1;
     let name = '';
     for (const n of names) {
@@ -4883,7 +5539,7 @@ title An Order
     }
     const openEnd = at === -1 ? -1 : src.indexOf('>', at);
     if (openEnd === -1) return null;
-    const id = /\sid="([^"]*)"/.exec(src.slice(at, openEnd + 1));
+    const id = new RegExp(`\\s${idName}="([^"]*)"`).exec(src.slice(at, openEnd + 1));
     let end = openEnd + 1;
     if (src[openEnd - 1] !== '/') {
       const close = src.indexOf(`</${name}>`, openEnd);
@@ -4898,7 +5554,8 @@ title An Order
     const pos = code.selectionStart;
     const [from, to] = drawioPageRange(src);
     if (pos < from || pos > to) return null;
-    let cell = lastOpening(src, pos, from, ['mxCell', 'UserObject', 'object']);
+    const [names, idName] = sourceTags(src);
+    let cell = lastOpening(src, pos, from, names, idName);
     // A cell wrapped in <UserObject> or <object> has its id there.
     if (cell && cell.id == null && cell.name === 'mxCell') cell = lastOpening(src, cell.at, from, ['UserObject', 'object']);
     return cell && cell.id != null && pos <= cell.end ? cell.id : null;
@@ -4908,7 +5565,8 @@ title An Order
   function cellSource(id) {
     const src = code.value;
     const [from, to] = drawioPageRange(src);
-    const tag = new RegExp(`<(?:mxCell|UserObject|object)\\b[^<>]*?\\sid="${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"[^<>]*>`, 'g');
+    const [names, idName] = sourceTags(src);
+    const tag = new RegExp(`<(?:${names.join('|')})\\b[^<>]*?\\s${idName}="${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"[^<>]*>`, 'g');
     tag.lastIndex = from;
     const m = tag.exec(src);
     return m && m.index < to ? [m.index, m.index + m[0].length] : null;
@@ -4917,7 +5575,7 @@ title An Order
   // Puts the mark around the picked shape, or takes it away when the drawing no longer has it.
   function placePick() {
     let node = null;
-    if (picked != null && docKind === 'drawio' && hasDiagram) {
+    if (picked != null && hasPages(docKind) && hasDiagram) {
       for (const g of outEl.querySelectorAll('[data-cell-id]')) {
         if (g.getAttribute('data-cell-id') === picked) { node = g; break; }
       }
@@ -5066,7 +5724,7 @@ title An Order
   // What the open file adds to the command palette: the pages and layers of a draw.io file, and
   // the shapes of the page shown, by their labels.
   function fileCommands() {
-    if (docKind !== 'drawio') return [];
+    if (!hasPages(docKind)) return [];
     const list = [];
     if (drawio.pages.length > 1) {
       drawio.pages.forEach((p, i) => list.push({ group: 'Pages', title: 'Page: ' + p.name, run: () => setDrawioPage(i), active: () => i === state.drawioPage }));
@@ -5081,8 +5739,8 @@ title An Order
   // The page of the file that this place in the text belongs to, or -1 ahead of the first one.
   function drawioPageAt(src, pos) {
     let page = -1;
-    for (const m of src.matchAll(/<diagram\b/g)) {
-      if (m.index > pos) break;
+    for (const start of pageStarts(src)) {
+      if (start > pos) break;
       page++;
     }
     return page;
@@ -5092,7 +5750,7 @@ title An Order
   // and with the mark on the shape whose XML it is in.
   let caretSeen = -1;   // where the caret was when the canvas last followed it
   const followCaret = debounce(async () => {
-    if (docKind !== 'drawio' || document.activeElement !== code) return;
+    if (!hasPages(docKind) || document.activeElement !== code) return;
     // Only a caret that moved leads to its page: a page chosen on the canvas stays while it rests.
     const pos = code.selectionStart;
     const moved = pos !== caretSeen;
@@ -5343,11 +6001,11 @@ title An Order
       try {
         const [handle] = await window.showOpenFilePicker({
           types: [{
-            description: 'Mermaid, PlantUML, Graphviz, draw.io or Markdown',
+            description: 'Mermaid, PlantUML, Graphviz, ArchiMate, draw.io or Markdown',
             accept: {
               'text/plain': ['.mmd', '.mermaid', '.puml', '.plantuml', '.pu', '.iuml', '.wsd', '.dot', '.gv', '.txt', '.md'],
               'application/vnd.jgraph.mxfile': ['.drawio', '.dio'],
-              'application/xml': ['.xml'],
+              'application/xml': ['.xml', '.archimate'],
               'image/svg+xml': ['.svg'],
               'image/png': ['.png']
             }
@@ -5392,14 +6050,15 @@ title An Order
     const text = code.value;
     // A draw.io file is saved as the XML in the editor, which is draw.io's own format.
     const kind = kindOf(text);
-    const dio = kind === 'drawio';
-    const fits = { drawio: /\.(?:drawio|dio|xml)$/i, plantuml: /\.(?:puml|plantuml|pu|iuml|wsd|txt)$/i, dot: /\.(?:dot|gv|txt)$/i, mermaid: /\.(?:mmd|mermaid|txt)$/i }[kind];
-    const suggestedName = fits.test(state.fileName) ? state.fileName : baseName(state.fileName) + KIND_EXT[kind];
+    const dio = kind === 'drawio' || kind === 'archimate';   // XML, either way
+    const fits = { archimate: /\.(?:archimate|xml)$/i, drawio: /\.(?:drawio|dio|xml)$/i, plantuml: /\.(?:puml|plantuml|pu|iuml|wsd|txt)$/i, dot: /\.(?:dot|gv|txt)$/i, mermaid: /\.(?:mmd|mermaid|txt)$/i }[kind];
+    const suggestedName = fits.test(state.fileName) ? state.fileName : baseName(state.fileName) + kindExt(text);
     if (window.showSaveFilePicker) {
       try {
         const handle = await window.showSaveFilePicker({
           suggestedName,
           types: [{
+            archimate: { description: 'ArchiMate model', accept: { 'application/xml': ['.xml', '.archimate'] } },
             drawio: { description: 'draw.io diagram', accept: { 'application/vnd.jgraph.mxfile': ['.drawio', '.dio'], 'application/xml': ['.xml'] } },
             plantuml: { description: 'PlantUML diagram', accept: { 'text/plain': ['.puml', '.plantuml', '.pu', '.txt'] } },
             dot: { description: 'Graphviz graph', accept: { 'text/vnd.graphviz': ['.dot', '.gv'], 'text/plain': ['.dot', '.gv', '.txt'] } },
@@ -5457,6 +6116,12 @@ title An Order
     code.focus({ preventScroll: true });
   }
 
+  async function newArchimateFile() {
+    if (!(await confirmDiscard('Starting a new model'))) return;
+    loadDocument(BLANK_ARCHIMATE, 'model.xml', null, false);
+    code.focus({ preventScroll: true });
+  }
+
   async function newDotFile() {
     if (!(await confirmDiscard('Starting a new diagram'))) return;
     loadDocument(BLANK_DOT, 'graph.dot', null, false);
@@ -5497,7 +6162,7 @@ title An Order
     if (!commit) return;
     let next = docInput.value.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '').trim();
     if (!next || next === state.fileName) return;
-    if (!/\.[a-z0-9]+$/i.test(next)) next += KIND_EXT[kindOf(code.value)];
+    if (!/\.[a-z0-9]+$/i.test(next)) next += kindExt(code.value);
     state.fileName = next;
     // The renamed document is not the file on disk any more; the next save asks where to put it.
     state.fileHandle = null;
@@ -5631,7 +6296,7 @@ title An Order
       return await rasterize(serializeSvg(svg, diagram.w, diagram.h, null), diagram.w, diagram.h, pngPlan(diagram.w, diagram.h), background);
     } catch (err) {
       if (docKind === 'plantuml' || docKind === 'dot') throw err;   // their drawings have no HTML in them to leave out
-      if (docKind === 'drawio') {
+      if (hasPages(docKind)) {
         // Some browsers refuse to draw SVG that embeds HTML labels. draw.io puts each label's
         // plain text beside it, which shows once the HTML is gone.
         const plain = svg.cloneNode(true);
@@ -5771,11 +6436,11 @@ title An Order
   // What a draw.io file adds to the canvas: a tab for each page and a button for its layers.
   let pageTabsKey = '';
   function syncDrawioControls() {
-    const on = docKind === 'drawio';
+    const on = hasPages(docKind);
     const paged = drawio.pages.length > 1;
     const layered = drawio.layers.length > 1;
     canvasEl.dataset.kind = docKind;
-    $('btn-expand').hidden = !on || !drawio.compressed;
+    $('btn-expand').hidden = docKind !== 'drawio' || !drawio.compressed;
     $('pagebar').hidden = !on || (!paged && !layered);
 
     const tabs = $('page-tabs');
@@ -6052,12 +6717,12 @@ title An Order
     const rest = TEMPLATE_GROUPS.filter((g) => g.kind !== tplKind);
     for (const t of [...first, ...rest].flatMap((g) => g.list)) {
       if (thumbCache.has(t.id)) continue;
-      if (t.kind === 'drawio') {
+      if (hasPages(t.kind)) {
         let drawing = null;
         try {
           await loadDrawio();
           if (gen !== thumbGen) return;
-          drawing = drawDrawio(t.code, 0, state.uiTheme, null).svg;
+          drawing = drawDrawio(t.kind === 'archimate' ? archimateAsDrawio(t.code) : t.code, 0, state.uiTheme, null).svg;
         } catch (_) { /* the card keeps its placeholder */ }
         if (gen !== thumbGen) return;
         thumbCache.set(t.id, drawing);
@@ -6168,7 +6833,7 @@ title An Order
   const closeStart = () => closeModal(startModal);
 
   $('start-templates-note').textContent = `${TEMPLATES.length} ready-made diagrams, for ${TEMPLATE_GROUPS.slice(0, -1).map((g) => g.label).join(', ')} and ${TEMPLATE_GROUPS[TEMPLATE_GROUPS.length - 1].label}.`;
-  const START_EMPTY = { mermaid: () => newFile(), plantuml: () => newPlantumlFile(), dot: () => newDotFile(), drawio: () => newDrawioFile() };
+  const START_EMPTY = { mermaid: () => newFile(), plantuml: () => newPlantumlFile(), dot: () => newDotFile(), archimate: () => newArchimateFile(), drawio: () => newDrawioFile() };
   $('start-kinds').innerHTML = TEMPLATE_GROUPS.map((g) =>
     `<button type="button" class="chip" data-kind="${g.kind}">${esc(g.label)}</button>`
   ).join('');
@@ -6179,7 +6844,7 @@ title An Order
     if (modals.length) return;
     const kind = kindOf(code.value);
     const example = code.value === DEFAULT_DOC && !isDirty();
-    const what = { mermaid: 'A Mermaid diagram', plantuml: 'A PlantUML diagram', dot: 'A Graphviz graph', drawio: 'A draw.io diagram' }[kind];
+    const what = { mermaid: 'A Mermaid diagram', plantuml: 'A PlantUML diagram', dot: 'A Graphviz graph', archimate: 'An ArchiMate model', drawio: 'A draw.io diagram' }[kind];
     $('start-continue-name').textContent = `Continue with ${state.fileName}`;
     $('start-continue-note').textContent = !code.value.trim() ? 'An empty diagram'
       : example ? 'The example diagram'
@@ -6237,17 +6902,19 @@ title An Order
   //   keep     its menu stays open after it runs   palette  false: the palette leaves it out
   const COMMANDS = [
     { id: 'file.new', group: 'File', title: 'New Mermaid diagram', keys: 'Alt+N', run: newFile },
+    { id: 'file.newArchimate', group: 'File', title: 'New ArchiMate model', run: newArchimateFile },
     { id: 'file.newDrawio', group: 'File', title: 'New draw.io diagram', run: newDrawioFile },
     { id: 'file.newPlantuml', group: 'File', title: 'New PlantUML diagram', run: newPlantumlFile },
     { id: 'file.newDot', group: 'File', title: 'New Graphviz graph', run: newDotFile },
     { id: 'file.templates', group: 'File', title: 'Browse templates…', menu: 'New from template…', run: openTemplates },
-    { id: 'file.open', group: 'File', title: 'Open file…', menu: 'Open…', sub: '.mmd, .puml, .dot, .md, .drawio, .drawio.svg, .drawio.png', keys: 'Mod+O', run: openFile },
+    { id: 'file.open', group: 'File', title: 'Open file…', menu: 'Open…', sub: '.mmd, .puml, .dot, .md, .archimate, .drawio, .drawio.svg, .drawio.png', keys: 'Mod+O', run: openFile },
     { id: 'file.save', group: 'File', title: 'Save', keys: 'Mod+S', run: saveFile },
     { id: 'file.saveAs', group: 'File', title: 'Save as…', keys: 'Mod+Shift+S', run: saveFileAs },
     { id: 'file.rename', group: 'File', title: 'Rename', menu: 'Rename…', keys: 'F2', run: startRename },
     { id: 'file.revert', group: 'File', title: 'Revert to saved', run: revertFile, enabled: isDirty },
     { id: 'file.toDrawio', group: 'File', title: 'Convert to draw.io', sub: 'Opens this Mermaid diagram as draw.io shapes', run: () => convertToDrawio('dagre'), when: docIsMermaid },
     { id: 'file.toDrawioElk', group: 'File', title: 'Convert to draw.io, laid out by ELK', menu: 'Convert to draw.io (ELK layout)', sub: 'The same, with draw.io’s ELK placing the shapes', run: () => convertToDrawio('elk'), when: docIsMermaid },
+    { id: 'file.archimateToDrawio', group: 'File', title: 'Convert the views to draw.io', menu: 'Convert to draw.io', sub: 'Opens each view of this ArchiMate model as a draw.io page', run: archimateToDrawio, when: docIsArchimate },
     { id: 'file.toMermaid', group: 'File', title: 'Convert to Mermaid', sub: 'Opens this page as a Mermaid flowchart', run: convertToMermaid, when: docIsDrawio },
 
     { id: 'export.svg', group: 'Export', title: 'Download SVG', run: exportSvg },
@@ -6289,8 +6956,8 @@ title An Order
     { id: 'view.palette', group: 'View', title: 'Command palette…', keys: 'Mod+K', run: openPalette, palette: false },
 
     // For a draw.io file: its pages, and its XML when the pages are stored packed.
-    { id: 'drawio.nextPage', group: 'draw.io', title: 'Next page', keys: 'Alt+PageDown', run: () => setDrawioPage(state.drawioPage + 1), when: docIsDrawio, enabled: () => drawio.pages.length > 1 },
-    { id: 'drawio.prevPage', group: 'draw.io', title: 'Previous page', keys: 'Alt+PageUp', run: () => setDrawioPage(state.drawioPage - 1), when: docIsDrawio, enabled: () => drawio.pages.length > 1 },
+    { id: 'drawio.nextPage', group: 'draw.io', title: 'Next page', keys: 'Alt+PageDown', run: () => setDrawioPage(state.drawioPage + 1), when: docHasPages, enabled: () => drawio.pages.length > 1 },
+    { id: 'drawio.prevPage', group: 'draw.io', title: 'Previous page', keys: 'Alt+PageUp', run: () => setDrawioPage(state.drawioPage - 1), when: docHasPages, enabled: () => drawio.pages.length > 1 },
     { id: 'drawio.expand', group: 'draw.io', title: 'Expand and indent the XML', sub: 'Unpacks compressed pages so you can edit them', run: expandDrawio, when: docIsDrawio },
 
     ...THEMES.map((t) => ({
@@ -6336,7 +7003,7 @@ title An Order
   // is chosen in it.
   const MENUS = [
     { label: 'File', items: () => [
-      ...cmdRows('file.new', 'file.newPlantuml', 'file.newDot', 'file.newDrawio', 'file.templates', '-', 'file.open', '-', 'file.save', 'file.saveAs', 'file.rename', 'file.revert', '-', 'file.toDrawio', 'file.toDrawioElk', 'file.toMermaid', '-'),
+      ...cmdRows('file.new', 'file.newPlantuml', 'file.newDot', 'file.newArchimate', 'file.newDrawio', 'file.templates', '-', 'file.open', '-', 'file.save', 'file.saveAs', 'file.rename', 'file.revert', '-', 'file.toDrawio', 'file.toDrawioElk', 'file.archimateToDrawio', 'file.toMermaid', '-'),
       { label: 'Export', items: () => [
         cmdRow('export.svg', { note: 'vector' }),
         cmdRow('export.png', { note: diagram.w ? (({ width, height }) => `${width} × ${height}`)(pngPlan(diagram.w, diagram.h)) : '' }),
@@ -6381,6 +7048,13 @@ title An Order
         ...plantumlThemes().map((name) => ({ label: name, checked: plantumlTheme(code.value) === name, radio: true, run: () => setPlantumlTheme(name) }))
       ]
     }
+  ] : docKind === 'archimate' ? [
+    ...cmdRows('drawio.nextPage', 'drawio.prevPage', '-'),
+    {
+      label: 'View', note: (drawio.pages[state.drawioPage] || {}).name, disabled: !drawio.pages.length,
+      items: () => drawio.pages.map((p, i) => ({ label: p.name, checked: i === state.drawioPage, radio: true, run: () => setDrawioPage(i) }))
+    },
+    ...cmdRows('-', 'file.archimateToDrawio')
   ] : docKind === 'drawio' ? [
     ...cmdRows('drawio.nextPage', 'drawio.prevPage', '-'),
     {

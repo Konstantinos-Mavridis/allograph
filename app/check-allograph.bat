@@ -71,6 +71,12 @@ $seedPuml = "localStorage.setItem($key, JSON.stringify($(@{ code = $puml } | Con
 # And with a graph in Graphviz's DOT language.
 $dot = "digraph Check {`n  first -> second;`n}"
 $seedDot = "localStorage.setItem($key, JSON.stringify($(@{ code = $dot } | ConvertTo-Json -Compress)));"
+# And with an ArchiMate model in the exchange format: one element, placed in one view.
+$model = '<model xmlns="http://www.opengroup.org/xsd/archimate/3.0/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" identifier="check">' +
+    '<elements><element identifier="actor" xsi:type="BusinessActor"><name>Actor</name></element></elements>' +
+    '<views><diagrams><view identifier="view" xsi:type="Diagram"><name>View</name>' +
+    '<node identifier="check-node" elementRef="actor" xsi:type="Element" x="20" y="20" w="120" h="55"/></view></diagrams></views></model>'
+$seedModel = "localStorage.setItem($key, JSON.stringify($(@{ code = $model } | ConvertTo-Json -Compress)));"
 
 function Get-Dom([string]$name, [string]$content) {
     # A copy of the page with a browser profile of its own; returns what Edge shows, or throws.
@@ -139,6 +145,21 @@ try {
             if ($shown -cne "Graphviz $version") { $failure = "Graphviz $version`: the page shows `"$shown`" as its version" }
             elseif ($result -notmatch 'id="output"><svg[^>]*>[\s\S]*class="node"[\s\S]*class="edge"') { $failure = "Graphviz $version`: no graph was drawn" }
             else { Write-Host "  Graphviz $version draws its graph, from disk and offline." }
+        }
+    }
+    if (-not $failure) {
+        # A copy of the page that starts with the ArchiMate model. The page writes each view out
+        # as a draw.io page and the draw.io viewer draws it: the element is a shape of its
+        # ArchiMate library, which is a box and, in further marks, the icon in its corner.
+        $version = $drawio[0]
+        $engine = "ArchiMate $([char]0xB7) draw.io $version"
+        try { $result = Get-Dom 'archimate' $html.Replace($seedAt, "$seedModel`n    $seedAt") } catch { $failure = "ArchiMate: $($_.Exception.Message)" }
+        if (-not $failure) {
+            $shown = [regex]::Match($result, 'id="st-engine"[^>]*>([^<]*)<').Groups[1].Value
+            if ($shown -cne $engine) { $failure = "ArchiMate: the page shows `"$shown`" as what draws the model" }
+            elseif ($result -notmatch 'id="output"><svg[^>]*>[\s\S]*data-cell-id="check-node"') { $failure = 'ArchiMate: no view was drawn' }
+            elseif ($result -notmatch 'data-cell-id="check-node"><g[^>]*>(<(path|rect|ellipse)[^>]*></(path|rect|ellipse)>){3}') { $failure = 'ArchiMate: the element was drawn without its icon' }
+            else { Write-Host "  An ArchiMate model is drawn by draw.io $version, from disk and offline." }
         }
     }
 } finally {

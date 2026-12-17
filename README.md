@@ -10,8 +10,8 @@
 </h1>
 
 <p align="center">
-  <strong>Mermaid, PlantUML and Graphviz diagrams as code, and draw.io diagrams too.</strong><br>
-  A complete <a href="https://mermaid.js.org/">Mermaid</a>, <a href="https://plantuml.com/">PlantUML</a> and <a href="https://graphviz.org/">Graphviz</a> editor and a <a href="https://www.drawio.com/">draw.io</a> viewer in a single HTML file.
+  <strong>Mermaid, PlantUML and Graphviz diagrams as code, and ArchiMate models and draw.io diagrams too.</strong><br>
+  A complete <a href="https://mermaid.js.org/">Mermaid</a>, <a href="https://plantuml.com/">PlantUML</a> and <a href="https://graphviz.org/">Graphviz</a> editor, and a viewer of <a href="https://www.opengroup.org/archimate-forum/archimate-overview">ArchiMate</a> models and <a href="https://www.drawio.com/">draw.io</a> diagrams, in a single HTML file.
 </p>
 
 <p align="center">
@@ -20,6 +20,7 @@
   <a href="#features">Features</a> ·
   <a href="#plantuml-diagrams">PlantUML</a> ·
   <a href="#graphviz-graphs">Graphviz</a> ·
+  <a href="#archimate-models">ArchiMate</a> ·
   <a href="#drawio-diagrams">draw.io</a> ·
   <a href="#keyboard-shortcuts">Shortcuts</a> ·
   <a href="#build-from-source">Build</a> ·
@@ -33,9 +34,9 @@
   </picture>
 </p>
 
-Write a diagram as text and see it drawn as you type, or open a draw.io file and see it drawn by draw.io's own viewer. allograph is one HTML file of about 10 MB with Mermaid, PlantUML, Graphviz and the draw.io viewer already inside, so it works offline and needs no installation, account or server. You can keep it on a USB stick, email it or put it on an intranet page.
+Write a diagram as text and see it drawn as you type, or open a draw.io file or an ArchiMate model and see it drawn by draw.io's own viewer. allograph is one HTML file of about 10 MB with Mermaid, PlantUML, Graphviz and the draw.io viewer already inside, so it works offline and needs no installation, account or server. You can keep it on a USB stick, email it or put it on an intranet page.
 
-An allograph is one of several written forms of the same thing, as the two shapes of a lowercase a are. Here the thing is a diagram, written as Mermaid, PlantUML, DOT or draw.io. The name itself is written **allograph**, with one a of each shape.
+An allograph is one of several written forms of the same thing, as the two shapes of a lowercase a are. Here the thing is a diagram, written as Mermaid, PlantUML, DOT, ArchiMate or draw.io. The name itself is written **allograph**, with one a of each shape.
 
 allograph began as a fork of [MermaiDaC](https://github.com/Konstantinos-Mavridis/MermaiDaC), which is the same editor for Mermaid alone, in a file of under 4 MB. It was called MermaiDraw while it drew only Mermaid and draw.io; a draft kept by a copy with that name is carried over.
 
@@ -57,10 +58,10 @@ You need a current desktop browser. Each release is tested in Microsoft Edge. In
 - The drawing leads back to its source: click a shape, a label or a title and the text that made it is selected
 - Find in the source with <kbd>Ctrl</kbd>+<kbd>F</kbd>
 - A start screen when it opens: start from a template, open a file, start with an empty diagram, or continue with the draft kept from last time. A switch on it stops it from coming up, and **Help > Start screen** brings it back
-- 54 templates, grouped by engine, with previews drawn for light or dark as the editor is: 31 for Mermaid, from flowcharts, sequence and class diagrams to Wardley maps and railroad diagrams, 10 for PlantUML, 7 for Graphviz and 6 for draw.io
-- Opens `.mmd`, `.mermaid` and `.txt` files, [PlantUML files](#plantuml-diagrams), [Graphviz files](#graphviz-graphs), Markdown files with a Mermaid, PlantUML or Graphviz block, and [draw.io files](#drawio-diagrams); you can also drop a file onto the page
+- 58 templates, grouped by engine, with previews drawn for light or dark as the editor is: 31 for Mermaid, from flowcharts, sequence and class diagrams to Wardley maps and railroad diagrams, 10 for PlantUML, 7 for Graphviz, 3 for ArchiMate and 7 for draw.io
+- Opens `.mmd`, `.mermaid` and `.txt` files, [PlantUML files](#plantuml-diagrams), [Graphviz files](#graphviz-graphs), Markdown files with a Mermaid, PlantUML or Graphviz block, [ArchiMate models](#archimate-models) and [draw.io files](#drawio-diagrams); you can also drop a file onto the page
 - A menu bar, as in a desktop application: **File**, **Edit**, **View** and **Help**, the same whatever is open
-- What one kind of diagram leaves to choose is on the drawing itself. A button in its top right corner shows the choice made and opens the rest: Mermaid's theme and layout, a PlantUML diagram's theme, or Graphviz's layout engine. The pages and layers of a draw.io file are tabs below it. A right click on the drawing opens a menu with the same choices
+- What one kind of diagram leaves to choose is on the drawing itself. A button in its top right corner shows the choice made and opens the rest: Mermaid's theme and layout, a PlantUML diagram's theme, or Graphviz's layout engine. The pages and layers of a draw.io file, and the views of an ArchiMate model, are tabs below it. A right click on the drawing opens a menu with the same choices
 - A command palette that searches every command, theme and template, and the shapes of a draw.io page
 - Four layouts: source and drawing side by side or stacked, source only, or drawing only
 
@@ -120,6 +121,28 @@ What differs from Graphviz on a computer:
 - A picture that a graph names with `image=` is not shown, and Graphviz says so in a warning
 - Graphviz measures text with tables of its own, not with the fonts on your computer, so a label in an unusual font can sit a little off-centre
 - An edge that runs partly over a light cluster and partly over the dark canvas has one colour, so in dark mode one part of it is faint
+## ArchiMate models
+
+[ArchiMate](https://www.opengroup.org/archimate-forum/archimate-overview) is The Open Group's language for modelling an enterprise's architecture. It is a standard with file formats and no engine of its own to draw it, so allograph reads a model file and has draw.io's viewer draw each of its views, with the shapes of draw.io's ArchiMate library.
+
+- Opens models in The Open Group's exchange format, which are `.xml` files: the current format, for ArchiMate 3.1 and 3.2, and the one before it, for ArchiMate 2.1
+- Opens the `.archimate` files of [Archi](https://www.archimatetool.com/), as that tool saves them
+- Every view of the model is a tab below the drawing
+- Elements have ArchiMate's notation: the icon of their kind in the corner, a box with square, round or cut corners, and for each relationship its own line and arrowheads. A view's own colours are kept; where it names none, an element has the colour that tools give its layer
+- Elements inside other elements, groups, notes, junctions and the bends of a line are where the view puts them
+- Click a shape or a line and its place in the XML is selected; move the caret through the XML and the drawing follows it, to the view it is in
+- **File > Convert to draw.io** opens the views as the pages of a draw.io file, which draw.io can edit
+- Light and dark follow the editor's switch, and a view exports to SVG and PNG as any drawing does
+
+**Which ArchiMate.** ArchiMate 4, of April 2026, is the latest version of the language. No file format for it has been published: the exchange format in use is the one for 3.1 and 3.2, and Archi does not save version 4 models yet, so model files are of version 3 or older. ArchiMate 4 merged the processes, functions, services, events, roles and collaborations of the three layers into one of each. allograph reads those names too and draws them with draw.io's ArchiMate 4 shape, for when files carry them. draw.io itself has a shape library for ArchiMate 4, and a diagram drawn with it shows as any draw.io file does: one of the draw.io templates is such a diagram.
+
+What it doesn't have:
+
+- A way to edit a model other than as XML
+- The parts of a model that are in no view: only the views are drawn
+- The sketches and canvases of an Archi file, and pictures placed in a view
+- ArchiMate written as PlantUML. PlantUML's `archimate` keyword draws its boxes without their icons in the version of the engine here, and PlantUML's ArchiMate library is part of the [standard library](#plantuml-diagrams) that allograph leaves out
+
 ## draw.io diagrams
 
 <p align="center">
