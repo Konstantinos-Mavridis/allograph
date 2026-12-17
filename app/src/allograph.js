@@ -376,8 +376,404 @@ Web --> User : Response
     Custom Themes: [0.68, 0.55]`
     },
     {
-      id: 'drawio-flow', tag: 'draw.io', kind: 'drawio', title: 'Checkout Flow',
-      desc: 'A draw.io flowchart with decisions and a second page for the legend.',
+      id: 'pie', tag: 'Pie', title: 'Cloud Spend by Service',
+      desc: 'Shares of a monthly bill, with the figures beside the legend.',
+      code: `pie showData
+    title Monthly Cloud Spend (USD)
+    "Compute" : 18400
+    "Managed Databases" : 9600
+    "Storage" : 7200
+    "Data Transfer" : 3900
+    "Observability" : 2800`
+    },
+    {
+      id: 'journey', tag: 'Journey', title: 'First Week Onboarding',
+      desc: 'A user journey scored step by step, with who takes part in each.',
+      code: `journey
+    title First Week with the Product
+    section Discover
+        Read the landing page: 4: Visitor
+        Compare the plans: 3: Visitor
+    section Sign Up
+        Create an account: 4: Visitor
+        Verify the email: 2: Visitor
+        Invite the team: 3: Admin
+    section First Value
+        Import a diagram: 4: Admin, Editor
+        Share a link: 5: Editor
+        Review comments: 4: Editor, Viewer`
+    },
+    {
+      id: 'timeline', tag: 'Timeline', title: 'Platform Milestones',
+      desc: 'Years grouped into eras, each with the events that marked it.',
+      code: `timeline
+    title Platform Milestones
+    section Foundations
+        2022 : First prototype
+             : Closed alpha with 12 teams
+        2023 : Public beta
+             : Realtime collaboration
+    section Growth
+        2024 : Enterprise SSO
+             : EU data residency
+        2025 : Plugin marketplace
+    section Scale
+        2026 : Multi-region failover
+             : One million diagrams a month`
+    },
+    {
+      id: 'sankey', tag: 'Sankey', title: 'Request Traffic Flow',
+      desc: 'Where requests come from and where they end up, sized by volume.',
+      code: `sankey-beta
+
+Web,Edge CDN,620
+Mobile,Edge CDN,410
+Partner API,API Gateway,180
+Edge CDN,Cache Hit,540
+Edge CDN,API Gateway,490
+API Gateway,Orders,310
+API Gateway,Catalog,280
+API Gateway,Rejected,80
+Orders,Postgres,310
+Catalog,Search Index,280`
+    },
+    {
+      id: 'requirement', tag: 'Requirement', title: 'Checkout Compliance',
+      desc: 'Requirements, what satisfies them and what verifies them.',
+      code: `requirementDiagram
+
+    requirement card_data_safe {
+        id: 1
+        text: "Card data never touches our servers."
+        risk: high
+        verifymethod: inspection
+    }
+
+    functionalRequirement hosted_checkout {
+        id: 1.1
+        text: "Checkout sends card details straight to the processor."
+        risk: medium
+        verifymethod: test
+    }
+
+    performanceRequirement fast_authorisation {
+        id: 1.2
+        text: "Authorisation answers within 800 ms at p95."
+        risk: low
+        verifymethod: demonstration
+    }
+
+    element hosted_fields {
+        type: "component"
+    }
+
+    element load_suite {
+        type: "test suite"
+    }
+
+    card_data_safe - contains -> hosted_checkout
+    card_data_safe - contains -> fast_authorisation
+    hosted_fields - satisfies -> hosted_checkout
+    load_suite - verifies -> fast_authorisation`
+    },
+    {
+      id: 'c4', tag: 'C4', title: 'Ordering Platform Context',
+      desc: 'A C4 system context: people, the system’s parts and what it relies on.',
+      code: `C4Context
+    title System Context for the Ordering Platform
+
+    Person(customer, "Customer", "Buys products online")
+    Person(agent, "Support Agent", "Resolves order problems")
+
+    System_Boundary(platform, "Ordering Platform") {
+        System(web, "Storefront", "Catalog, cart and checkout")
+        System(orders, "Order Service", "Takes and tracks orders")
+        SystemDb(db, "Orders Database", "Orders and their history")
+    }
+
+    System_Ext(payments, "Payment Processor", "Authorises and captures cards")
+    System_Ext(courier, "Courier API", "Books and tracks deliveries")
+
+    Rel(customer, web, "Browses and buys")
+    Rel(agent, orders, "Looks up orders")
+    Rel(web, orders, "Places orders", "HTTPS/JSON")
+    Rel(orders, db, "Reads and writes")
+    Rel(orders, payments, "Charges cards", "HTTPS")
+    Rel(orders, courier, "Books deliveries", "HTTPS")
+
+    UpdateLayoutConfig($c4ShapeInRow="3", $c4BoundaryInRow="1")`
+    },
+    {
+      id: 'block', tag: 'Block', title: 'Service Layer Grid',
+      desc: 'Blocks placed on a grid of columns, joined by arrows.',
+      code: `block-beta
+    columns 3
+    client(["Web client"]):3
+    space:3
+    gateway["API gateway"]:3
+    space:3
+    auth["Auth"] orders["Orders"] catalog["Catalog"]
+    space:3
+    cache[("Cache")] queue[("Queue")] db[("Postgres")]
+
+    client --> gateway
+    gateway --> auth
+    gateway --> orders
+    gateway --> catalog
+    auth --> cache
+    orders --> queue
+    catalog --> db`
+    },
+    {
+      id: 'packet', tag: 'Packet', title: 'Telemetry Frame Layout',
+      desc: 'The fields of a binary frame, bit by bit.',
+      code: `packet-beta
+    title Telemetry Frame
+    0-3: "Version"
+    4-7: "Type"
+    8-15: "Flags"
+    16-31: "Payload Length"
+    32-63: "Device ID"
+    64-95: "Timestamp (s)"
+    96-111: "Sequence"
+    112-127: "Checksum"
+    128-191: "Payload (variable)"`
+    },
+    {
+      id: 'radar', tag: 'Radar', title: 'Service Maturity Scores',
+      desc: 'Two services compared on six axes.',
+      code: `radar-beta
+    title Service Maturity
+    axis rel["Reliability"], perf["Performance"], sec["Security"]
+    axis obs["Observability"], docs["Docs"], cost["Cost"]
+    curve orders["Orders"]{85, 70, 80, 90, 55, 60}
+    curve search["Search"]{65, 90, 60, 70, 75, 80}
+    max 100
+    min 0
+    ticks 4`
+    },
+    {
+      id: 'treemap', tag: 'Treemap', title: 'Codebase by Lines',
+      desc: 'Nested rectangles sized by value: where the lines of a codebase are.',
+      code: `treemap-beta
+"Repository"
+    "Frontend"
+        "Components": 4200
+        "Pages": 2600
+        "Styles": 1800
+    "Backend"
+        "API": 3900
+        "Jobs": 2100
+        "Database": 1700
+    "Shared"
+        "Types": 1200
+        "Utilities": 900
+    "Tests"
+        "Unit": 2400
+        "End to end": 1500`
+    },
+    {
+      id: 'venn', tag: 'Venn', title: 'Who Ships a Feature',
+      desc: 'Three sets sized by weight, with a label on each overlap.',
+      code: `venn
+    title "Who Ships a Feature"
+    set Design["Design"]:14
+    set Engineering["Engineering"]:18
+    set Product["Product"]:12
+    union Design,Engineering["Prototypes"]:4
+    union Engineering,Product["Roadmap"]:4
+    union Design,Product["Research"]:3
+    union Design,Engineering,Product["Launch"]:2`
+    },
+    {
+      id: 'ishikawa', tag: 'Ishikawa', title: 'Why Checkout Is Slow',
+      desc: 'A fishbone: one problem, and its causes grouped by where they come from.',
+      code: `ishikawa
+    Checkout is slow
+    Code
+        N+1 queries
+        Unbatched tax calls
+        Large JavaScript bundle
+    Infrastructure
+        Cold starts
+        Undersized database
+        No CDN for assets
+    Third parties
+        Payment API latency
+        Fraud check timeouts
+    Process
+        No performance budget
+        Load tests skipped`
+    },
+    {
+      id: 'treeview', tag: 'Tree view', title: 'Project Layout',
+      desc: 'Folders and files as a tree, with notes and a highlighted file.',
+      code: `treeView
+    storefront/
+        src/
+            components/
+                Cart.tsx :::highlight ## the cart drawer
+                Checkout.tsx
+            api/
+                orders.ts ## order endpoints
+                payments.ts
+            index.ts ## entry point
+        tests/
+            checkout.spec.ts
+        package.json
+        README.md`
+    },
+    {
+      id: 'wardley', tag: 'Wardley', title: 'Online Store Value Chain',
+      desc: 'A Wardley map: what the customer needs, placed by how evolved each part is.',
+      code: `wardley
+title Online Store Value Chain
+
+evolution Genesis@0.25 -> Custom@0.5 -> Product@0.75 -> Commodity@1.0
+
+anchor Shopper [0.95, 0.70]
+
+component Storefront [0.82, 0.62]
+component Recommendations [0.70, 0.22] (build)
+component Checkout [0.68, 0.58]
+component Catalog [0.52, 0.45]
+component Payments [0.50, 0.82] (buy)
+component Hosting [0.20, 0.92] (market)
+
+Shopper -> Storefront
+Storefront -> Recommendations
+Storefront -> Checkout
+Storefront -> Catalog
+Checkout -> Payments
+Recommendations -> Catalog
+Catalog -> Hosting
+Payments -> Hosting
+
+evolve Recommendations 0.45
+
+note "Recommendations are where we differ" [0.86, 0.05]`
+    },
+    {
+      id: 'usecase', tag: 'Use case', title: 'Help Desk Use Cases',
+      desc: 'Actors, the system’s boundary and the cases inside it, with includes.',
+      code: `usecase
+direction LR
+actor Customer("Customer")
+actor Agent("Support agent")
+actor Billing("Billing system")
+systemBoundary desk["Help Desk"]
+    Open("Open a ticket")
+    Track("Track a ticket")
+    Reply("Reply to a ticket")
+    Refund("Issue a refund")
+    Verify("Verify the account")
+end
+Customer --> Open
+Customer --> Track
+Agent --> Reply
+Agent --> Refund
+Open ..> : include Verify
+Refund ..> : include Verify
+Refund --> Billing`
+    },
+    {
+      id: 'eventmodeling', tag: 'Event model', title: 'Cart to Payment',
+      desc: 'An event model: screens, commands, events and read models along a timeline.',
+      code: `eventmodeling
+
+tf 01 ui CartScreen
+tf 02 cmd AddItem [[AddItem]]
+tf 03 evt ItemAdded [[ItemAdded]]
+tf 04 rmo CartSummary
+tf 05 ui CheckoutScreen
+tf 06 cmd PlaceOrder
+tf 07 evt OrderPlaced
+tf 08 pcr PaymentProcessor
+tf 09 cmd ChargeCard
+tf 10 evt CardCharged
+
+data AddItem {
+  sku: 'KB-75'
+  quantity: 1
+}
+
+data ItemAdded {
+  sku: string
+  quantity: number
+  price: number
+}`
+    },
+    {
+      id: 'swimlane', tag: 'Swimlane', title: 'Expense Approval',
+      desc: 'A flowchart in lanes, one for each role that takes a step.',
+      code: `swimlane LR
+    subgraph Employee
+        submit[Submit expense]
+        fix[Add the receipt]
+        paid([Reimbursed])
+    end
+
+    subgraph Manager
+        review{Within policy?}
+        approve[Approve]
+    end
+
+    subgraph Finance
+        audit[Audit the claim]
+        pay[Schedule payment]
+    end
+
+    submit --> review
+    review -->|Yes| approve
+    review -->|No| fix
+    fix --> review
+    approve --> audit
+    audit --> pay
+    pay --> paid`
+    },
+    {
+      id: 'railroad', tag: 'Railroad', title: 'Version Number Grammar',
+      desc: 'A grammar written in EBNF, drawn as railroad tracks, rule by rule.',
+      code: `railroad-ebnf
+title "Semantic Version"
+
+version = core [ "-" prerelease ] [ "+" build ] ;
+core = number "." number "." number ;
+prerelease = identifier ( "." identifier )* ;
+build = identifier ( "." identifier )* ;
+identifier = ( letter | digit | "-" )+ ;
+number = "0" | nonzero digit* ;`
+    },
+    {
+      id: 'cynefin', tag: 'Cynefin', title: 'Where the Work Belongs',
+      desc: 'Work sorted into the five Cynefin domains, with the moves between them.',
+      code: `cynefin
+    title Where the Work Belongs
+
+    complex
+        "New pricing model"
+        "Onboarding redesign"
+
+    complicated
+        "Database migration"
+        "Tax rules per country"
+
+    clear
+        "Password reset"
+        "Invoice export"
+
+    chaotic
+        "Checkout outage"
+
+    confusion
+        "Unexplained churn"
+
+    chaotic --> complex : "Stabilised"
+    complicated --> clear : "Runbook written"`
+    },
+    {
+      id: 'drawio-flow', tag: 'Flowchart', kind: 'drawio', title: 'Checkout Flow',
+      desc: 'A flowchart with decisions, and a second page for the legend.',
       code: `<mxfile host="allograph">
   <diagram id="checkout" name="Checkout">
     <mxGraphModel dx="1200" dy="700" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1169" pageHeight="827" math="0" shadow="0">
@@ -467,8 +863,8 @@ Web --> User : Response
 </mxfile>`
     },
     {
-      id: 'drawio-aws', tag: 'draw.io', kind: 'drawio', title: 'Three-Tier App on AWS',
-      desc: 'draw.io stencil icons: CDN, load balancer, web servers and a database in a VPC.',
+      id: 'drawio-aws', tag: 'Architecture', kind: 'drawio', title: 'Three-Tier App on AWS',
+      desc: 'Stencil icons: CDN, load balancer, web servers and a database in a VPC.',
       code: `<mxfile host="allograph">
   <diagram id="aws" name="Three tiers">
     <mxGraphModel dx="1200" dy="700" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1169" pageHeight="827" math="0" shadow="0">
@@ -526,8 +922,298 @@ Web --> User : Response
 </mxfile>`
     },
     {
-      id: 'plantuml-sequence', tag: 'PlantUML', kind: 'plantuml', title: 'Checkout Sequence',
-      desc: 'PlantUML sequence: an order placed, paid for and confirmed, with a failure branch.',
+      id: 'drawio-swimlanes', tag: 'Swimlanes', kind: 'drawio', title: 'Support Ticket Handoff',
+      desc: 'A pool with a lane for each team, and steps that cross from lane to lane.',
+      code: `<mxfile host="allograph">
+  <diagram id="lanes" name="Ticket handoff">
+    <mxGraphModel dx="1200" dy="700" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1169" pageHeight="827" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="pool" value="Support ticket" style="swimlane;html=1;horizontal=0;startSize=30;collapsible=0;" vertex="1" parent="1">
+          <mxGeometry x="40" y="40" width="900" height="390" as="geometry" />
+        </mxCell>
+        <mxCell id="customer" value="Customer" style="swimlane;html=1;horizontal=0;startSize=30;collapsible=0;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="pool">
+          <mxGeometry x="30" width="870" height="130" as="geometry" />
+        </mxCell>
+        <mxCell id="support" value="Support" style="swimlane;html=1;horizontal=0;startSize=30;collapsible=0;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="pool">
+          <mxGeometry x="30" y="130" width="870" height="130" as="geometry" />
+        </mxCell>
+        <mxCell id="engineering" value="Engineering" style="swimlane;html=1;horizontal=0;startSize=30;collapsible=0;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="pool">
+          <mxGeometry x="30" y="260" width="870" height="130" as="geometry" />
+        </mxCell>
+        <mxCell id="report" value="Reports a problem" style="rounded=1;whiteSpace=wrap;html=1;" vertex="1" parent="customer">
+          <mxGeometry x="60" y="35" width="140" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="confirm" value="Confirms it works" style="rounded=1;whiteSpace=wrap;html=1;arcSize=50;" vertex="1" parent="customer">
+          <mxGeometry x="690" y="35" width="140" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="triage" value="Triage the ticket" style="rounded=1;whiteSpace=wrap;html=1;" vertex="1" parent="support">
+          <mxGeometry x="60" y="35" width="140" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="known" value="Known issue?" style="rhombus;whiteSpace=wrap;html=1;" vertex="1" parent="support">
+          <mxGeometry x="260" y="20" width="120" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="workaround" value="Send the workaround" style="rounded=1;whiteSpace=wrap;html=1;" vertex="1" parent="support">
+          <mxGeometry x="470" y="35" width="140" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="reproduce" value="Reproduce it" style="rounded=1;whiteSpace=wrap;html=1;" vertex="1" parent="engineering">
+          <mxGeometry x="250" y="35" width="140" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="fix" value="Ship a fix" style="rounded=1;whiteSpace=wrap;html=1;" vertex="1" parent="engineering">
+          <mxGeometry x="470" y="35" width="140" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="s1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;" edge="1" parent="1" source="report" target="triage">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="s2" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;" edge="1" parent="1" source="triage" target="known">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="s3" value="Yes" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;labelBackgroundColor=default;" edge="1" parent="1" source="known" target="workaround">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="s4" value="No" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;labelBackgroundColor=default;" edge="1" parent="1" source="known" target="reproduce">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="s5" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;" edge="1" parent="1" source="reproduce" target="fix">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="s6" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0.25;entryY=1;entryDx=0;entryDy=0;" edge="1" parent="1" source="workaround" target="confirm">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="s7" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0.75;entryY=1;entryDx=0;entryDy=0;" edge="1" parent="1" source="fix" target="confirm">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>`
+    },
+    {
+      id: 'drawio-org', tag: 'Org chart', kind: 'drawio', title: 'Product Team',
+      desc: 'Who reports to whom, in three levels, with formatted labels.',
+      code: `<mxfile host="allograph">
+  <diagram id="org" name="Team">
+    <mxGraphModel dx="1200" dy="700" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1169" pageHeight="827" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="head" value="&lt;b&gt;Head of Product&lt;/b&gt;&lt;br&gt;Roadmap and pricing" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;" vertex="1" parent="1">
+          <mxGeometry x="420" y="40" width="180" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="design" value="&lt;b&gt;Design Lead&lt;/b&gt;&lt;br&gt;Interface and brand" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="110" y="170" width="180" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="eng" value="&lt;b&gt;Engineering Lead&lt;/b&gt;&lt;br&gt;Delivery and quality" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="420" y="170" width="180" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="research" value="&lt;b&gt;Research Lead&lt;/b&gt;&lt;br&gt;Interviews and data" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="730" y="170" width="180" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="d1" value="Product Designer" style="rounded=1;whiteSpace=wrap;html=1;" vertex="1" parent="1">
+          <mxGeometry x="50" y="300" width="140" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="d2" value="Brand Designer" style="rounded=1;whiteSpace=wrap;html=1;" vertex="1" parent="1">
+          <mxGeometry x="210" y="300" width="140" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="e1" value="Frontend Engineer" style="rounded=1;whiteSpace=wrap;html=1;" vertex="1" parent="1">
+          <mxGeometry x="360" y="300" width="140" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="e2" value="Backend Engineer" style="rounded=1;whiteSpace=wrap;html=1;" vertex="1" parent="1">
+          <mxGeometry x="520" y="300" width="140" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="r1" value="Data Analyst" style="rounded=1;whiteSpace=wrap;html=1;" vertex="1" parent="1">
+          <mxGeometry x="750" y="300" width="140" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="o1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=none;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="head" target="design">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="o2" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=none;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="head" target="eng">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="o3" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=none;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="head" target="research">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="o4" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=none;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="design" target="d1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="o5" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=none;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="design" target="d2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="o6" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=none;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="eng" target="e1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="o7" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=none;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="eng" target="e2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="o8" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=none;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="research" target="r1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>`
+    },
+    {
+      id: 'drawio-tables', tag: 'Entities', kind: 'drawio', title: 'Blog Schema',
+      desc: 'Tables with a row for each column, and relations drawn from row to row.',
+      code: `<mxfile host="allograph">
+  <diagram id="schema" name="Schema">
+    <mxGraphModel dx="1200" dy="700" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1169" pageHeight="827" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="authors" value="authors" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;startSize=30;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="40" y="60" width="180" height="108" as="geometry" />
+        </mxCell>
+        <mxCell id="authors-id" value="id (PK)" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=6;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;" vertex="1" parent="authors">
+          <mxGeometry y="30" width="180" height="26" as="geometry" />
+        </mxCell>
+        <mxCell id="authors-name" value="name" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=6;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;" vertex="1" parent="authors">
+          <mxGeometry y="56" width="180" height="26" as="geometry" />
+        </mxCell>
+        <mxCell id="authors-email" value="email" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=6;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;" vertex="1" parent="authors">
+          <mxGeometry y="82" width="180" height="26" as="geometry" />
+        </mxCell>
+        <mxCell id="posts" value="posts" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;startSize=30;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="1">
+          <mxGeometry x="330" y="40" width="200" height="134" as="geometry" />
+        </mxCell>
+        <mxCell id="posts-id" value="id (PK)" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=6;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;" vertex="1" parent="posts">
+          <mxGeometry y="30" width="200" height="26" as="geometry" />
+        </mxCell>
+        <mxCell id="posts-author" value="author_id (FK)" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=6;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;" vertex="1" parent="posts">
+          <mxGeometry y="56" width="200" height="26" as="geometry" />
+        </mxCell>
+        <mxCell id="posts-title" value="title" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=6;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;" vertex="1" parent="posts">
+          <mxGeometry y="82" width="200" height="26" as="geometry" />
+        </mxCell>
+        <mxCell id="posts-published" value="published_at" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=6;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;" vertex="1" parent="posts">
+          <mxGeometry y="108" width="200" height="26" as="geometry" />
+        </mxCell>
+        <mxCell id="comments" value="comments" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;startSize=30;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="1">
+          <mxGeometry x="640" y="40" width="190" height="108" as="geometry" />
+        </mxCell>
+        <mxCell id="comments-id" value="id (PK)" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=6;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;" vertex="1" parent="comments">
+          <mxGeometry y="30" width="190" height="26" as="geometry" />
+        </mxCell>
+        <mxCell id="comments-post" value="post_id (FK)" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=6;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;" vertex="1" parent="comments">
+          <mxGeometry y="56" width="190" height="26" as="geometry" />
+        </mxCell>
+        <mxCell id="comments-body" value="body" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=6;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;" vertex="1" parent="comments">
+          <mxGeometry y="82" width="190" height="26" as="geometry" />
+        </mxCell>
+        <mxCell id="tags" value="tags" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;startSize=30;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;" vertex="1" parent="1">
+          <mxGeometry x="40" y="260" width="180" height="82" as="geometry" />
+        </mxCell>
+        <mxCell id="tags-id" value="id (PK)" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=6;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;" vertex="1" parent="tags">
+          <mxGeometry y="30" width="180" height="26" as="geometry" />
+        </mxCell>
+        <mxCell id="tags-label" value="label" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=6;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;" vertex="1" parent="tags">
+          <mxGeometry y="56" width="180" height="26" as="geometry" />
+        </mxCell>
+        <mxCell id="links" value="post_tags" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;startSize=30;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontColor=#333333;" vertex="1" parent="1">
+          <mxGeometry x="640" y="260" width="190" height="82" as="geometry" />
+        </mxCell>
+        <mxCell id="links-post" value="post_id (FK)" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=6;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;" vertex="1" parent="links">
+          <mxGeometry y="30" width="190" height="26" as="geometry" />
+        </mxCell>
+        <mxCell id="links-tag" value="tag_id (FK)" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=6;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;" vertex="1" parent="links">
+          <mxGeometry y="56" width="190" height="26" as="geometry" />
+        </mxCell>
+        <mxCell id="t1" style="edgeStyle=entityRelationEdgeStyle;rounded=1;html=1;startArrow=ERmandOne;startFill=0;endArrow=ERzeroToMany;endFill=0;" edge="1" parent="1" source="authors-id" target="posts-author">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="t2" style="edgeStyle=entityRelationEdgeStyle;rounded=1;html=1;startArrow=ERmandOne;startFill=0;endArrow=ERzeroToMany;endFill=0;" edge="1" parent="1" source="posts-id" target="comments-post">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="t3" style="edgeStyle=entityRelationEdgeStyle;rounded=1;html=1;startArrow=ERmandOne;startFill=0;endArrow=ERzeroToMany;endFill=0;" edge="1" parent="1" source="posts-id" target="links-post">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="t4" style="edgeStyle=entityRelationEdgeStyle;rounded=1;html=1;startArrow=ERmandOne;startFill=0;endArrow=ERzeroToMany;endFill=0;" edge="1" parent="1" source="tags-id" target="links-tag">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>`
+    },
+    {
+      id: 'drawio-kubernetes', tag: 'Kubernetes', kind: 'drawio', title: 'Web App on Kubernetes',
+      desc: 'Stencil icons: an ingress, a service and the pods a deployment keeps running.',
+      code: `<mxfile host="allograph">
+  <diagram id="k8s" name="Cluster">
+    <mxGraphModel dx="1200" dy="700" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1169" pageHeight="827" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="visitor" value="Visitors" style="sketch=0;html=1;dashed=0;whiteSpace=wrap;fillColor=#2875E2;strokeColor=#ffffff;verticalLabelPosition=bottom;verticalAlign=top;align=center;shape=mxgraph.kubernetes.icon;prIcon=user;" vertex="1" parent="1">
+          <mxGeometry x="40" y="176" width="50" height="48" as="geometry" />
+        </mxCell>
+        <mxCell id="ns" value="namespace: shop" style="rounded=1;whiteSpace=wrap;html=1;arcSize=4;dashed=1;fillColor=none;strokeColor=#2875E2;fontColor=#2875E2;verticalAlign=top;align=left;spacingLeft=12;spacingTop=4;container=1;collapsible=0;" vertex="1" parent="1">
+          <mxGeometry x="170" y="40" width="760" height="340" as="geometry" />
+        </mxCell>
+        <mxCell id="ing" value="Ingress" style="sketch=0;html=1;dashed=0;whiteSpace=wrap;fillColor=#2875E2;strokeColor=#ffffff;verticalLabelPosition=bottom;verticalAlign=top;align=center;shape=mxgraph.kubernetes.icon;prIcon=ing;" vertex="1" parent="ns">
+          <mxGeometry x="50" y="136" width="50" height="48" as="geometry" />
+        </mxCell>
+        <mxCell id="svc" value="Service" style="sketch=0;html=1;dashed=0;whiteSpace=wrap;fillColor=#2875E2;strokeColor=#ffffff;verticalLabelPosition=bottom;verticalAlign=top;align=center;shape=mxgraph.kubernetes.icon;prIcon=svc;" vertex="1" parent="ns">
+          <mxGeometry x="200" y="136" width="50" height="48" as="geometry" />
+        </mxCell>
+        <mxCell id="pod1" value="Pod" style="sketch=0;html=1;dashed=0;whiteSpace=wrap;fillColor=#2875E2;strokeColor=#ffffff;verticalLabelPosition=bottom;verticalAlign=top;align=center;shape=mxgraph.kubernetes.icon;prIcon=pod;" vertex="1" parent="ns">
+          <mxGeometry x="380" y="36" width="50" height="48" as="geometry" />
+        </mxCell>
+        <mxCell id="pod2" value="Pod" style="sketch=0;html=1;dashed=0;whiteSpace=wrap;fillColor=#2875E2;strokeColor=#ffffff;verticalLabelPosition=bottom;verticalAlign=top;align=center;shape=mxgraph.kubernetes.icon;prIcon=pod;" vertex="1" parent="ns">
+          <mxGeometry x="380" y="136" width="50" height="48" as="geometry" />
+        </mxCell>
+        <mxCell id="pod3" value="Pod" style="sketch=0;html=1;dashed=0;whiteSpace=wrap;fillColor=#2875E2;strokeColor=#ffffff;verticalLabelPosition=bottom;verticalAlign=top;align=center;shape=mxgraph.kubernetes.icon;prIcon=pod;" vertex="1" parent="ns">
+          <mxGeometry x="380" y="236" width="50" height="48" as="geometry" />
+        </mxCell>
+        <mxCell id="deploy" value="Deployment" style="sketch=0;html=1;dashed=0;whiteSpace=wrap;fillColor=#2875E2;strokeColor=#ffffff;verticalLabelPosition=bottom;verticalAlign=top;align=center;shape=mxgraph.kubernetes.icon;prIcon=deploy;" vertex="1" parent="ns">
+          <mxGeometry x="530" y="136" width="50" height="48" as="geometry" />
+        </mxCell>
+        <mxCell id="hpa" value="Autoscaler" style="sketch=0;html=1;dashed=0;whiteSpace=wrap;fillColor=#2875E2;strokeColor=#ffffff;verticalLabelPosition=bottom;verticalAlign=top;align=center;shape=mxgraph.kubernetes.icon;prIcon=hpa;" vertex="1" parent="ns">
+          <mxGeometry x="660" y="206" width="50" height="48" as="geometry" />
+        </mxCell>
+        <mxCell id="cm" value="ConfigMap" style="sketch=0;html=1;dashed=0;whiteSpace=wrap;fillColor=#2875E2;strokeColor=#ffffff;verticalLabelPosition=bottom;verticalAlign=top;align=center;shape=mxgraph.kubernetes.icon;prIcon=cm;" vertex="1" parent="ns">
+          <mxGeometry x="660" y="66" width="50" height="48" as="geometry" />
+        </mxCell>
+        <mxCell id="k1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;" edge="1" parent="1" source="visitor" target="ing">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="k2" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;" edge="1" parent="1" source="ing" target="svc">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="k3" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="svc" target="pod1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="k4" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="svc" target="pod2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="k5" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="svc" target="pod3">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="k6" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;dashed=1;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="deploy" target="pod1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="k7" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;dashed=1;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="deploy" target="pod2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="k8" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;dashed=1;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="deploy" target="pod3">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="k9" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;dashed=1;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.75;entryDx=0;entryDy=0;" edge="1" parent="1" source="hpa" target="deploy">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="k10" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;dashed=1;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.25;entryDx=0;entryDy=0;" edge="1" parent="1" source="cm" target="deploy">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>`
+    },
+    {
+      id: 'plantuml-sequence', tag: 'Sequence', kind: 'plantuml', title: 'Checkout Sequence',
+      desc: 'An order placed, paid for and confirmed, with a failure branch.',
       code: `@startuml
 title Placing an order
 
@@ -555,8 +1241,8 @@ deactivate Shop
 @enduml`
     },
     {
-      id: 'plantuml-class', tag: 'PlantUML', kind: 'plantuml', title: 'Ordering Model',
-      desc: 'PlantUML classes: customers, orders, their lines and the ways to pay.',
+      id: 'plantuml-class', tag: 'Class', kind: 'plantuml', title: 'Ordering Model',
+      desc: 'Customers, orders, their lines and the ways to pay.',
       code: `@startuml
 title Ordering
 
@@ -605,8 +1291,222 @@ Payment <|.. Invoice
 @enduml`
     },
     {
-      id: 'graphviz-pipeline', tag: 'Graphviz', kind: 'dot', title: 'Delivery Pipeline',
-      desc: 'Graphviz DOT: checks that run side by side, then a release with an approval, as clusters.',
+      id: 'plantuml-usecase', tag: 'Use case', kind: 'plantuml', title: 'Library Use Cases',
+      desc: 'Actors and what each can do, with one case that includes another.',
+      code: `@startuml
+title Library: Use Cases
+left to right direction
+
+actor Member
+actor Librarian
+actor "Payment Provider" as Provider
+
+rectangle "Library System" {
+  usecase "Search the catalogue" as Search
+  usecase "Borrow a book" as Borrow
+  usecase "Reserve a title" as Reserve
+  usecase "Return a book" as Return
+  usecase "Add a new title" as Add
+  usecase "Pay a late fee" as Fee
+}
+
+Member --> Search
+Member --> Borrow
+Member --> Reserve
+Member --> Return
+Librarian --> Return
+Librarian --> Add
+Borrow .> Search : <<include>>
+Return <.. Fee : <<extend>>
+Fee --> Provider
+@enduml`
+    },
+    {
+      id: 'plantuml-activity', tag: 'Activity', kind: 'plantuml', title: 'Pull Request Flow',
+      desc: 'Steps, checks that run in parallel, a decision and a loop.',
+      code: `@startuml
+title Pull Request: From Push to Merge
+start
+:Push a branch;
+:Open a pull request;
+repeat
+  fork
+    :Run unit tests;
+  fork again
+    :Lint and type-check;
+  fork again
+    :Build a preview;
+  end fork
+  if (Checks pass?) then (yes)
+    :Request a review;
+  else (no)
+    :Fix the failures;
+  endif
+repeat while (Approved?) is (not yet) not (approved)
+:Squash and merge;
+stop
+@enduml`
+    },
+    {
+      id: 'plantuml-component', tag: 'Component', kind: 'plantuml', title: 'Storefront Components',
+      desc: 'Components in packages, with the database, queue and cloud they talk to.',
+      code: `@startuml
+title Storefront: Components
+
+package "Web" {
+  [Storefront UI] as UI
+  [Checkout] as Checkout
+}
+
+package "Services" {
+  [Catalog API] as Catalog
+  [Order API] as Orders
+  [Payment Adapter] as Adapter
+}
+
+database "Postgres" as DB
+queue "Events" as Bus
+cloud "Payment Processor" as Processor
+
+UI --> Catalog : REST
+UI --> Checkout
+Checkout --> Orders : REST
+Orders --> Adapter
+Adapter --> Processor : HTTPS
+Catalog --> DB
+Orders --> DB
+Orders ..> Bus : OrderPlaced
+@enduml`
+    },
+    {
+      id: 'plantuml-state', tag: 'State', kind: 'plantuml', title: 'Subscription States',
+      desc: 'A state machine with a state that has states of its own.',
+      code: `@startuml
+title Subscription: States
+
+[*] --> Trial
+Trial --> Active : card added
+Trial --> Expired : 14 days pass
+
+state Active {
+  [*] --> Current
+  Current --> PastDue : payment fails
+  PastDue --> Current : payment succeeds
+}
+
+Active --> Paused : pause
+Paused --> Active : resume
+Active --> Cancelled : cancel or 3 failed retries
+Expired --> [*]
+Cancelled --> [*]
+@enduml`
+    },
+    {
+      id: 'plantuml-entities', tag: 'Entities', kind: 'plantuml', title: 'Blog Entities',
+      desc: 'Tables with their keys, joined by crow’s-foot relations.',
+      code: `@startuml
+title Blog: Entities
+hide circle
+
+entity "Author" as author {
+  * id : uuid <<PK>>
+  --
+  * name : text
+  email : text
+}
+
+entity "Post" as post {
+  * id : uuid <<PK>>
+  --
+  * author_id : uuid <<FK>>
+  * title : text
+  published_at : timestamp
+}
+
+entity "Comment" as comment {
+  * id : uuid <<PK>>
+  --
+  * post_id : uuid <<FK>>
+  * body : text
+}
+
+entity "Tag" as tag {
+  * id : uuid <<PK>>
+  --
+  * label : text
+}
+
+author ||--o{ post : writes
+post ||--o{ comment : receives
+post }o--o{ tag : labelled
+@enduml`
+    },
+    {
+      id: 'plantuml-mindmap', tag: 'Mind map', kind: 'plantuml', title: 'Launch Plan',
+      desc: 'A mind map with branches on both sides of its root.',
+      code: `@startmindmap
+title Launch Plan
+* Launch
+** Product
+*** Pricing page
+*** Onboarding tour
+*** Billing
+** Engineering
+*** Load tests
+*** Rollback plan
+*** Status page
+
+left side
+
+** Marketing
+*** Announcement post
+*** Launch video
+** Support
+*** Help articles
+*** Canned replies
+@endmindmap`
+    },
+    {
+      id: 'plantuml-gantt', tag: 'Gantt', kind: 'plantuml', title: 'Release Schedule',
+      desc: 'Tasks with lengths, what each waits for, closed weekends and a milestone.',
+      code: `@startgantt
+title Release 2.0
+project starts 2026-03-02
+saturday are closed
+sunday are closed
+
+[Design] lasts 5 days
+[Build the API] lasts 8 days
+[Build the UI] lasts 8 days
+[Test] lasts 5 days
+
+[Build the API] starts at [Design]'s end
+[Build the UI] starts at [Design]'s end
+[Test] starts at [Build the API]'s end
+[Launch] happens at [Test]'s end
+@endgantt`
+    },
+    {
+      id: 'plantuml-json', tag: 'JSON', kind: 'plantuml', title: 'Order as JSON',
+      desc: 'A JSON document drawn as nested tables.',
+      code: `@startjson
+title An Order
+{
+  "id": "ord_8141",
+  "status": "paid",
+  "customer": { "name": "Ada Okafor", "tier": "gold" },
+  "lines": [
+    { "sku": "KB-75", "qty": 1, "price": 129.00 },
+    { "sku": "CBL-USB-C", "qty": 2, "price": 9.50 }
+  ],
+  "shipping": { "method": "express", "tracked": true },
+  "notes": null
+}
+@endjson`
+    },
+    {
+      id: 'graphviz-pipeline', tag: 'Clusters', kind: 'dot', title: 'Delivery Pipeline',
+      desc: 'Checks that run side by side, then a release with an approval, as clusters.',
       code: `digraph Pipeline {
   rankdir=LR;
   node [shape=box, style=rounded];
@@ -630,8 +1530,8 @@ Payment <|.. Invoice
 }`
     },
     {
-      id: 'graphviz-modules', tag: 'Graphviz', kind: 'dot', title: 'Module Dependencies',
-      desc: 'Graphviz DOT: which module uses which, in layers, with ranks kept level.',
+      id: 'graphviz-modules', tag: 'Ranks', kind: 'dot', title: 'Module Dependencies',
+      desc: 'Which module uses which, in layers, with ranks kept level.',
       code: `digraph Modules {
   nodesep=0.6;
   ranksep=0.7;
@@ -653,8 +1553,157 @@ Payment <|.. Invoice
   database [shape=cylinder];
   queue [shape=cds];
 }`
+    },
+    {
+      id: 'graphviz-states', tag: 'State machine', kind: 'dot', title: 'Connection States',
+      desc: 'A state machine read left to right, with a loop and a final state.',
+      code: `digraph Connection {
+  rankdir=LR;
+  node [shape=circle, width=1.05, fixedsize=true, fontsize=11];
+  edge [fontsize=10];
+
+  start [shape=point, width=0.12];
+  closed [shape=doublecircle, label="Closed"];
+  idle [label="Idle"];
+  connecting [label="Connecting"];
+  open [label="Open"];
+  backoff [label="Backoff"];
+
+  start -> idle;
+  idle -> connecting [label="connect"];
+  connecting -> open [label="ack"];
+  connecting -> backoff [label="timeout"];
+  backoff -> connecting [label="retry"];
+  backoff -> closed [label="5 tries"];
+  open -> open [label="ping"];
+  open -> backoff [label="lost"];
+  open -> closed [label="close"];
+}`
+    },
+    {
+      id: 'graphviz-records', tag: 'Records', kind: 'dot', title: 'B-Tree Index',
+      desc: 'Nodes with fields, and edges that leave from a field.',
+      code: `digraph BTree {
+  node [shape=record, height=0.4];
+  edge [arrowsize=0.7];
+
+  root [label="<a> | 40 | <b> | 80 | <c>"];
+  left [label="<a> | 12 | <b> | 27 | <c>"];
+  mid [label="<a> | 52 | <b> | 66 | <c>"];
+  right [label="<a> | 91 | <b> | 97 | <c>"];
+
+  l1 [label="3 | 8"];
+  l2 [label="15 | 21"];
+  l3 [label="31 | 38"];
+  m1 [label="44 | 49"];
+  m2 [label="57 | 61"];
+  m3 [label="70 | 75"];
+
+  root:a -> left;
+  root:b -> mid;
+  root:c -> right;
+  left:a -> l1;
+  left:b -> l2;
+  left:c -> l3;
+  mid:a -> m1;
+  mid:b -> m2;
+  mid:c -> m3;
+}`
+    },
+    {
+      id: 'graphviz-tables', tag: 'Tables', kind: 'dot', title: 'Orders Schema',
+      desc: 'Tables as HTML-like labels, with foreign keys drawn row to row.',
+      code: `digraph Schema {
+  rankdir=LR;
+  nodesep=0.5;
+  node [shape=plain];
+
+  customers [label=<
+    <table border="0" cellborder="1" cellspacing="0" cellpadding="6">
+      <tr><td bgcolor="#dbeafe"><b>customers</b></td></tr>
+      <tr><td port="id" align="left">id</td></tr>
+      <tr><td align="left">email</td></tr>
+      <tr><td align="left">name</td></tr>
+    </table>>];
+
+  orders [label=<
+    <table border="0" cellborder="1" cellspacing="0" cellpadding="6">
+      <tr><td bgcolor="#dcfce7"><b>orders</b></td></tr>
+      <tr><td port="id" align="left">id</td></tr>
+      <tr><td port="customer" align="left">customer_id</td></tr>
+      <tr><td align="left">placed_at</td></tr>
+    </table>>];
+
+  lines [label=<
+    <table border="0" cellborder="1" cellspacing="0" cellpadding="6">
+      <tr><td bgcolor="#fef3c7"><b>order_lines</b></td></tr>
+      <tr><td port="order" align="left">order_id</td></tr>
+      <tr><td port="product" align="left">product_id</td></tr>
+      <tr><td align="left">quantity</td></tr>
+    </table>>];
+
+  products [label=<
+    <table border="0" cellborder="1" cellspacing="0" cellpadding="6">
+      <tr><td bgcolor="#fce7f3"><b>products</b></td></tr>
+      <tr><td port="id" align="left">id</td></tr>
+      <tr><td align="left">sku</td></tr>
+      <tr><td align="left">price</td></tr>
+    </table>>];
+
+  orders:customer -> customers:id;
+  lines:order -> orders:id;
+  lines:product -> products:id;
+}`
+    },
+    {
+      id: 'graphviz-network', tag: 'Network', kind: 'dot', title: 'Office Network',
+      desc: 'An undirected graph that asks for the neato layout by name.',
+      code: `graph Network {
+  layout=neato;
+  overlap=false;
+  splines=true;
+  node [shape=box, style=rounded];
+
+  internet [shape=ellipse];
+  firewall [shape=octagon];
+  core [label="core switch", shape=doubleoctagon];
+
+  internet -- firewall -- core;
+  core -- { floor1 floor2 servers wifi };
+  floor1 -- { desk1 desk2 printer };
+  floor2 -- { desk3 desk4 };
+  servers -- { files backup };
+  wifi -- { laptops phones };
+}`
+    },
+    {
+      id: 'graphviz-radial', tag: 'Radial', kind: 'dot', title: 'Team Structure',
+      desc: 'A tree laid out in rings around its root, by the twopi layout.',
+      code: `graph Team {
+  layout=twopi;
+  ranksep=1.3;
+  overlap=false;
+  node [shape=box, style=rounded];
+
+  cto [label="CTO", shape=doublecircle];
+
+  cto -- { platform product data };
+  platform -- { infra security tooling };
+  product -- { web mobile design };
+  data -- { analytics ml };
+  infra -- { network storage };
+  web -- { checkout catalog };
+}`
     }
   ];
+
+  // The gallery and the palette list the templates by the engine that draws them, in this order.
+  const TEMPLATE_GROUPS = [
+    { kind: 'mermaid', label: 'Mermaid' },
+    { kind: 'plantuml', label: 'PlantUML' },
+    { kind: 'dot', label: 'Graphviz' },
+    { kind: 'drawio', label: 'draw.io' }
+  ].map((g) => ({ ...g, list: TEMPLATES.filter((t) => (t.kind || 'mermaid') === g.kind) }));
 
   // The picker offers the light ones in light mode and the dark ones in dark mode.
   const THEMES = [
@@ -762,7 +1811,9 @@ Payment <|.. Invoice
     'journey': 'User journey', 'quadrantChart': 'Quadrant', 'requirement': 'Requirement', 'c4': 'C4',
     'timeline': 'Timeline', 'sankey': 'Sankey', 'xychart': 'XY chart', 'block': 'Block', 'packet': 'Packet',
     'kanban': 'Kanban', 'architecture': 'Architecture', 'radar': 'Radar', 'treemap': 'Treemap', 'venn': 'Venn',
-    'swimlane': 'Swimlane', 'ishikawa': 'Ishikawa', 'usecase': 'Use case', 'info': 'Info'
+    'swimlane': 'Swimlane', 'ishikawa': 'Ishikawa', 'usecase': 'Use case', 'treeView': 'Tree view',
+    'wardley': 'Wardley map', 'eventmodeling': 'Event model', 'cynefin': 'Cynefin', 'info': 'Info',
+    'railroad': 'Railroad', 'railroad-ebnf': 'Railroad', 'railroad-abnf': 'Railroad', 'railroad-peg': 'Railroad'
   };
   const diagramLabel = (type) => DIAGRAM_LABELS[type]
     || String(type || 'Diagram').replace(/[-_]/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^\w/, (c) => c.toUpperCase());
@@ -2593,6 +3644,22 @@ Payment <|.. Invoice
     return document.importNode(svg, true);
   }
 
+  // In dark mode PlantUML paints a page of its own behind the diagrams that Graphviz lays out
+  // for it, and none behind the others. That page goes, so every drawing sits on the canvas as it
+  // does in light mode. A diagram that names another colour for its page keeps it.
+  const PLANTUML_DARK_PAGE = '#1B1B1B';
+  function plantumlSvg(markup, dark) {
+    const svg = engineSvg(markup, 'PlantUML');
+    const page = dark && Array.from(svg.children).find((el) => el.localName !== 'defs');
+    if (page && page.localName === 'rect' && (page.getAttribute('fill') || '').toUpperCase() === PLANTUML_DARK_PAGE
+      && !Number(page.getAttribute('x')) && !Number(page.getAttribute('y'))) {
+      page.remove();
+      svg.style.removeProperty('background-color');
+      if (!svg.getAttribute('style')) svg.removeAttribute('style');
+    }
+    return svg;
+  }
+
   // The themes PlantUML has, by name: none until its themes have loaded, which the first drawing
   // sets off. A diagram names its theme in its source, so choosing one writes that line.
   const plantumlThemes = () => Object.keys(window.PLANTUML_THEMES || {}).filter((name) => name !== '_none_').sort();
@@ -2646,9 +3713,10 @@ Payment <|.. Invoice
     let problem = null;
     const t0 = performance.now();
     try {
-      const markup = await drawPlantuml(render, src, state.uiTheme === 'dark', () => seq !== renderSeq);
+      const dark = state.uiTheme === 'dark';
+      const markup = await drawPlantuml(render, src, dark, () => seq !== renderSeq);
       problem = plantumlProblem(markup);
-      if (!problem) drawn = engineSvg(markup, 'PlantUML');
+      if (!problem) drawn = plantumlSvg(markup, dark);
     } catch (err) {
       if (err === CANCELLED) return;
       problem = { line: null, message: String((err && err.message) || err) };
@@ -4896,9 +5964,15 @@ Payment <|.. Invoice
   const tplModal = $('modal-templates');
   const tplGrid = $('tpl-grid');
   const tplSearch = $('tpl-search');
+  const tplKinds = $('tpl-kinds');
   const thumbCache = new Map();   // template id -> svg markup (null when it failed)
   let thumbKey = '';
   let thumbGen = 0;
+  let tplKind = 'all';            // the engine whose templates are shown, or all of them
+
+  tplKinds.innerHTML = [{ kind: 'all', label: 'All' }, ...TEMPLATE_GROUPS].map((g) =>
+    `<button type="button" role="radio" data-kind="${g.kind}">${esc(g.label)} <span class="tpl-count"></span></button>`
+  ).join('');
 
   function paintThumb(id) {
     if (!thumbCache.has(id)) return;
@@ -4907,10 +5981,11 @@ Payment <|.. Invoice
     const made = thumbCache.get(id);
     box.classList.remove('is-loading');
     if (!made) { box.innerHTML = icon('image'); return; }
-    // Mermaid gives markup. The draw.io viewer gives an element, whose style says light or dark.
+    // Mermaid gives markup, and keeps the theme's colours in its style: only the width it sets
+    // there goes. The draw.io viewer gives an element, whose style says light or dark.
     if (typeof made === 'string') {
       box.innerHTML = made;
-      box.querySelector('svg').removeAttribute('style');
+      box.querySelector('svg').style.removeProperty('max-width');
     } else {
       box.replaceChildren(made.cloneNode(true));
     }
@@ -4921,30 +5996,57 @@ Payment <|.. Invoice
     svg.setAttribute('aria-hidden', 'true');
   }
 
+  // Every engine with the templates the filter leaves it. An engine's name finds all of its own.
   function matchingTemplates() {
     const q = tplSearch.value.trim().toLowerCase();
-    return TEMPLATES.filter((t) => !q || `${t.title} ${t.tag} ${t.desc}`.toLowerCase().includes(q));
+    return TEMPLATE_GROUPS.map((g) => ({
+      ...g,
+      list: g.list.filter((t) => !q || `${t.title} ${t.tag} ${t.desc} ${g.label} ${g.kind}`.toLowerCase().includes(q))
+    }));
   }
+
+  // The groups on screen: those of the chosen engine, or of every engine, that have a match.
+  const shownTemplates = (groups) => groups.filter((g) => g.list.length && (tplKind === 'all' || g.kind === tplKind));
 
   function renderTemplateGrid() {
-    const list = matchingTemplates();
-    if (!list.length) {
-      tplGrid.innerHTML = `<div class="tpl-none">No templates match “${esc(tplSearch.value.trim())}”</div>`;
+    const groups = matchingTemplates();
+    const total = groups.reduce((n, g) => n + g.list.length, 0);
+    for (const btn of tplKinds.children) {
+      const group = groups.find((g) => g.kind === btn.dataset.kind);
+      const count = group ? group.list.length : total;
+      btn.lastChild.textContent = count;
+      btn.setAttribute('aria-checked', String(btn.dataset.kind === tplKind));
+      btn.disabled = !count && btn.dataset.kind !== tplKind;
+    }
+    const shown = shownTemplates(groups);
+    if (!shown.length) {
+      const chosen = groups.find((g) => g.kind === tplKind);
+      tplGrid.innerHTML = `<div class="tpl-none">No ${chosen ? esc(chosen.label) + ' ' : ''}templates match “${esc(tplSearch.value.trim())}”</div>`;
       return;
     }
-    tplGrid.innerHTML = list.map((t) =>
-      `<button type="button" class="tpl" data-tpl="${t.id}" data-kind="${t.kind || 'mermaid'}">`
-      + '<span class="tpl-thumb is-loading"></span>'
-      + `<span class="tpl-meta"><span class="tpl-top"><span class="tpl-title">${esc(t.title)}</span><span class="tpl-tag">${esc(t.tag)}</span></span>`
-      + `<span class="tpl-desc">${esc(t.desc)}</span></span></button>`
+    // One engine on its own needs no heading: its tab says which it is.
+    tplGrid.innerHTML = shown.map((g) =>
+      `<section class="tpl-group" data-kind="${g.kind}" aria-label="${esc(g.label)} templates">`
+      + (tplKind === 'all' ? `<h3 class="tpl-group-head">${esc(g.label)} <span class="tpl-count">${g.list.length}</span></h3>` : '')
+      + '<div class="tpl-cards">'
+      + g.list.map((t) =>
+        `<button type="button" class="tpl" data-tpl="${t.id}">`
+        + '<span class="tpl-thumb is-loading"></span>'
+        + `<span class="tpl-meta"><span class="tpl-top"><span class="tpl-title">${esc(t.title)}</span><span class="tpl-tag">${esc(t.tag)}</span></span>`
+        + `<span class="tpl-desc">${esc(t.desc)}</span></span></button>`
+      ).join('')
+      + '</div></section>'
     ).join('');
-    for (const t of list) paintThumb(t.id);
+    for (const g of shown) for (const t of g.list) paintThumb(t.id);
   }
 
-  // Render previews one at a time; closing the gallery cancels whatever is still pending.
+  // Render previews one at a time, the chosen engine's first; closing the gallery, or choosing
+  // another engine, cancels whatever is still pending.
   async function loadThumbs() {
     const gen = ++thumbGen;
-    for (const t of TEMPLATES) {
+    const first = TEMPLATE_GROUPS.filter((g) => g.kind === tplKind);
+    const rest = TEMPLATE_GROUPS.filter((g) => g.kind !== tplKind);
+    for (const t of [...first, ...rest].flatMap((g) => g.list)) {
       if (thumbCache.has(t.id)) continue;
       if (t.kind === 'drawio') {
         let drawing = null;
@@ -4961,8 +6063,9 @@ Payment <|.. Invoice
       if (t.kind === 'plantuml') {
         let drawing = null;
         try {
-          const markup = await drawPlantuml(await loadPlantuml(), t.code, state.uiTheme === 'dark', () => gen !== thumbGen);
-          if (!plantumlProblem(markup)) drawing = engineSvg(markup, 'PlantUML');
+          const dark = state.uiTheme === 'dark';
+          const markup = await drawPlantuml(await loadPlantuml(), t.code, dark, () => gen !== thumbGen);
+          if (!plantumlProblem(markup)) drawing = plantumlSvg(markup, dark);
         } catch (_) { /* the card keeps its placeholder */ }
         if (gen !== thumbGen) return;
         thumbCache.set(t.id, drawing);
@@ -5008,6 +6111,7 @@ Payment <|.. Invoice
     const key = [state.uiTheme, state.theme, state.engine].join('|');
     if (key !== thumbKey) { thumbCache.clear(); thumbKey = key; }
     tplSearch.value = '';
+    tplKind = 'all';
     renderTemplateGrid();
     openModal(tplModal, tplSearch, closeTemplates);
     tplGrid.scrollTop = 0;
@@ -5026,12 +6130,20 @@ Payment <|.. Invoice
   tplSearch.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
       e.preventDefault();
-      const [first] = matchingTemplates();
-      if (first) useTemplate(first);
+      const [first] = shownTemplates(matchingTemplates());
+      if (first) useTemplate(first.list[0]);
     } else if (e.key === 'ArrowDown') {
       const card = tplGrid.querySelector('.tpl');
       if (card) { e.preventDefault(); card.focus(); }
     }
+  });
+  tplKinds.addEventListener('click', (e) => {
+    const btn = e.target instanceof Element ? e.target.closest('button[data-kind]') : null;
+    if (!btn || btn.dataset.kind === tplKind) return;
+    tplKind = btn.dataset.kind;
+    renderTemplateGrid();
+    tplGrid.scrollTop = 0;
+    loadThumbs();
   });
   tplGrid.addEventListener('click', (e) => {
     const card = e.target instanceof Element ? e.target.closest('.tpl') : null;
@@ -5146,7 +6258,9 @@ Payment <|.. Invoice
     })),
     ...GRIDS.map((o) => ({ id: 'grid.' + o.value, group: 'Canvas', title: 'Grid: ' + o.label, menu: o.label, run: () => setGrid(o.value), active: () => state.grid === o.value, radio: true })),
 
-    ...TEMPLATES.map((t) => ({ id: 'template.' + t.id, group: 'Templates', title: 'Template: ' + t.title, sub: t.tag, run: () => useTemplate(t) })),
+    ...TEMPLATE_GROUPS.flatMap((g) => g.list.map((t) => ({
+      id: 'template.' + t.id, group: 'Templates', title: 'Template: ' + t.title, sub: `${g.label} · ${t.tag}`, run: () => useTemplate(t)
+    }))),
 
     { id: 'help.keys', group: 'Help', title: 'Keyboard shortcuts', run: openShortcuts },
     { id: 'help.source', group: 'Help', title: 'Source code on GitHub', run: () => window.open($('about-source').href, '_blank', 'noopener') },

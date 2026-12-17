@@ -318,13 +318,16 @@
       <div class="gallery-head">
         <div class="grow">
           <h2 id="tpl-heading">Templates</h2>
-          <p>Previews use your current diagram theme.</p>
+          <p>Previews are drawn for light or dark, as the editor is, and Mermaid’s in the theme you chose.</p>
         </div>
         <label class="field">
           <svg class="ic ic-sm"><use href="#i-search"/></svg>
           <input id="tpl-search" type="text" placeholder="Filter templates" autocomplete="off" spellcheck="false" aria-label="Filter templates">
         </label>
         <button class="icon-btn" id="tpl-close" type="button" aria-label="Close templates"><svg class="ic"><use href="#i-x"/></svg></button>
+      </div>
+      <div class="gallery-tabs">
+        <div class="seg" id="tpl-kinds" role="radiogroup" aria-label="Engine"></div>
       </div>
       <div class="tpl-grid" id="tpl-grid"></div>
     </div>

@@ -56,7 +56,7 @@ You need a current desktop browser. Each release is tested in Microsoft Edge. In
 - Live preview, syntax highlighting, and errors linked to the line they are on
 - The drawing leads back to its source: click a shape, a label or a title and the text that made it is selected
 - Find in the source with <kbd>Ctrl</kbd>+<kbd>F</kbd>
-- 18 templates: 12 for Mermaid, including flowchart, sequence, class, state, ER, Gantt and architecture diagrams, and 2 each for PlantUML, Graphviz and draw.io
+- 54 templates, grouped by engine, with previews drawn for light or dark as the editor is: 31 for Mermaid, from flowcharts, sequence and class diagrams to Wardley maps and railroad diagrams, 10 for PlantUML, 7 for Graphviz and 6 for draw.io
 - Opens `.mmd`, `.mermaid` and `.txt` files, [PlantUML files](#plantuml-diagrams), [Graphviz files](#graphviz-graphs), Markdown files with a Mermaid, PlantUML or Graphviz block, and [draw.io files](#drawio-diagrams); you can also drop a file onto the page
 - A menu bar, as in a desktop application: **File**, **Edit**, **View** and **Help**, the same whatever is open
 - What one kind of diagram leaves to choose is on the drawing itself. A button in its top right corner shows the choice made and opens the rest: Mermaid's theme and layout, a PlantUML diagram's theme, or Graphviz's layout engine. The pages and layers of a draw.io file are tabs below it. A right click on the drawing opens a menu with the same choices

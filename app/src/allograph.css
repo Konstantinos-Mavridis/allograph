@@ -815,8 +815,27 @@ kbd:empty { display: none; }
 .field:focus-within { box-shadow: inset 0 0 0 1px var(--accent-line), 0 0 0 3px var(--accent-soft); }
 .field input { flex: 1; min-width: 0; background: none; border: 0; outline: 0; font-size: 12.5px; color: var(--fg-0); }
 .field input::placeholder { color: var(--fg-2); }
-.tpl-grid {
-  flex: 1; min-height: 0; overflow: auto; padding: 16px 20px 22px;
+/* The engines, as tabs under the title: all of them, or one. The line under the head moves
+   below the tabs, so the two read as one header. */
+.gallery > .gallery-head { padding-bottom: 10px; border-bottom: 0; }
+.gallery-tabs { display: flex; flex: none; padding: 0 20px 12px; border-bottom: 1px solid var(--line); overflow-x: auto; }
+.gallery-tabs button { gap: 7px; padding: 0 10px; }
+.gallery-tabs button:disabled { opacity: .45; pointer-events: none; }
+/* Each engine has its colour: on its tab, on its heading and on the tags of its templates. */
+.gallery [data-kind="drawio"] { --kind: var(--drawio); --kind-soft: var(--drawio-soft); }
+.gallery [data-kind="plantuml"] { --kind: var(--plantuml); --kind-soft: var(--plantuml-soft); }
+.gallery [data-kind="dot"] { --kind: var(--graphviz); --kind-soft: var(--graphviz-soft); }
+.gallery-tabs button:not([data-kind="all"])::before,
+.tpl-group-head::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--kind, var(--accent)); }
+.tpl-count { font-size: 11px; font-weight: 500; color: var(--fg-2); font-variant-numeric: tabular-nums; }
+.tpl-grid { flex: 1; min-height: 0; overflow: auto; padding: 16px 20px 22px; }
+.tpl-group + .tpl-group { margin-top: 24px; }
+.tpl-group-head {
+  display: flex; align-items: center; gap: 8px; margin-bottom: 12px;
+  font-size: 12.5px; font-weight: 600; letter-spacing: -.005em; color: var(--fg-0);
+}
+.tpl-group-head::after { content: ""; flex: 1; height: 1px; margin-left: 4px; background: var(--line); }
+.tpl-cards {
   display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); grid-auto-rows: max-content;
   gap: 14px; align-content: start;
 }
@@ -846,13 +865,11 @@ kbd:empty { display: none; }
 .tpl-title { font-size: 13px; font-weight: 600; color: var(--fg-0); }
 .tpl-tag {
   flex: none; height: 18px; padding: 0 7px; border-radius: 99px; display: inline-flex; align-items: center;
-  background: var(--accent-soft); color: var(--accent); font-size: 10.5px; font-weight: 600; letter-spacing: .02em;
+  background: var(--kind-soft, var(--accent-soft)); color: var(--kind, var(--accent));
+  font-size: 10.5px; font-weight: 600; letter-spacing: .02em;
 }
-.tpl[data-kind="drawio"] .tpl-tag { background: var(--drawio-soft); color: var(--drawio); }
-.tpl[data-kind="plantuml"] .tpl-tag { background: var(--plantuml-soft); color: var(--plantuml); }
-.tpl[data-kind="dot"] .tpl-tag { background: var(--graphviz-soft); color: var(--graphviz); }
 .tpl-desc { display: block; margin-top: 4px; font-size: 12px; line-height: 1.45; color: var(--fg-2); }
-.tpl-none { grid-column: 1 / -1; padding: 56px 12px; text-align: center; color: var(--fg-2); }
+.tpl-none { padding: 56px 12px; text-align: center; color: var(--fg-2); }
 
 /* ---------- Keyboard shortcuts ---------- */
 .sheet {
