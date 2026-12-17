@@ -1844,7 +1844,8 @@ title An Order
     wrap: false,
     pngScale: 2,
     exportBg: 'solid',
-    drawioPage: 0               // the page shown of a draw.io file
+    drawioPage: 0,              // the page shown of a draw.io file
+    showStart: true             // whether the start screen comes up when allograph opens
   };
 
   const appEl = $('app');
@@ -1889,6 +1890,7 @@ title An Order
     if ([1, 2, 3, 4].includes(s.pngScale)) state.pngScale = s.pngScale;
     if (s.exportBg === 'solid' || s.exportBg === 'transparent') state.exportBg = s.exportBg;
     if (Number.isInteger(s.drawioPage) && s.drawioPage >= 0) state.drawioPage = s.drawioPage;
+    if (typeof s.startScreen === 'boolean') state.showStart = s.startScreen;
   }
 
   // False when the browser would not keep the draft: its storage is full, or switched off.
@@ -1915,7 +1917,8 @@ title An Order
         wordWrap: state.wrap,
         pngScale: state.pngScale,
         exportBg: state.exportBg,
-        drawioPage: state.drawioPage
+        drawioPage: state.drawioPage,
+        startScreen: state.showStart
       }));
     } catch (_) {
       kept = false;   // quota exceeded or storage disabled
@@ -5219,6 +5222,7 @@ title An Order
   // Replace the whole document. This intentionally resets undo history: undoing across
   // documents would put one file's text under another file's name.
   function loadDocument(text, name, handle, savedToDisk) {
+    closeStart();   // whatever was chosen on the start screen, it has done its work
     code.value = text.replace(/\r\n?/g, '\n');
     state.fileName = name;
     state.fileHandle = handle || null;
@@ -5534,7 +5538,7 @@ title An Order
     dragDepth = 0;
     dropEl.hidden = true;
     const file = e.dataTransfer.files[0];
-    if (!file || modals.length) return;
+    if (!file || (modals.length && !startOnly())) return;
     // The handle (when the browser offers one) lets Save write straight back to the dropped file.
     const item = e.dataTransfer.items && e.dataTransfer.items[0];
     const pendingHandle = item && typeof item.getAsFileSystemHandle === 'function'
@@ -6107,7 +6111,7 @@ title An Order
   }
 
   function openTemplates() {
-    if (modals.length) return;
+    if (modals.length && !startOnly()) return;
     const key = [state.uiTheme, state.theme, state.engine].join('|');
     if (key !== thumbKey) { thumbCache.clear(); thumbKey = key; }
     tplSearch.value = '';
@@ -6151,6 +6155,52 @@ title An Order
     if (t) useTemplate(t);
   });
   $('tpl-close').addEventListener('click', closeTemplates);
+
+  /* ============================================================
+     START — what allograph opens with: a template, a file or an empty diagram
+     ============================================================ */
+  const startModal = $('modal-start');
+  const startTemplatesBtn = $('start-templates');
+  const startContinueBtn = $('start-continue');
+  // True while the start screen is the only dialog open: the gallery, the file picker and a
+  // dropped file work from there, and whatever loads a diagram closes it.
+  const startOnly = () => modals.length === 1 && modals[0].el === startModal;
+  const closeStart = () => closeModal(startModal);
+
+  $('start-templates-note').textContent = `${TEMPLATES.length} ready-made diagrams, for ${TEMPLATE_GROUPS.slice(0, -1).map((g) => g.label).join(', ')} and ${TEMPLATE_GROUPS[TEMPLATE_GROUPS.length - 1].label}.`;
+  const START_EMPTY = { mermaid: () => newFile(), plantuml: () => newPlantumlFile(), dot: () => newDotFile(), drawio: () => newDrawioFile() };
+  $('start-kinds').innerHTML = TEMPLATE_GROUPS.map((g) =>
+    `<button type="button" class="chip" data-kind="${g.kind}">${esc(g.label)}</button>`
+  ).join('');
+
+  // `atOpen` is true when allograph has just opened: what the editor holds then is the draft kept
+  // from last time, or the example.
+  function openStart(atOpen) {
+    if (modals.length) return;
+    const kind = kindOf(code.value);
+    const example = code.value === DEFAULT_DOC && !isDirty();
+    const what = { mermaid: 'A Mermaid diagram', plantuml: 'A PlantUML diagram', dot: 'A Graphviz graph', drawio: 'A draw.io diagram' }[kind];
+    $('start-continue-name').textContent = `Continue with ${state.fileName}`;
+    $('start-continue-note').textContent = !code.value.trim() ? 'An empty diagram'
+      : example ? 'The example diagram'
+        : what + (isDirty() ? ', with changes not saved to a file' : atOpen === true ? ', as you left it' : '');
+    $('sw-start').setAttribute('aria-checked', String(state.showStart));
+    openModal(startModal, example || !code.value.trim() ? startTemplatesBtn : startContinueBtn, closeStart);
+  }
+
+  startTemplatesBtn.addEventListener('click', openTemplates);
+  $('start-open').addEventListener('click', openFile);
+  $('start-kinds').addEventListener('click', (e) => {
+    const btn = e.target instanceof Element ? e.target.closest('button[data-kind]') : null;
+    if (btn) START_EMPTY[btn.dataset.kind]();
+  });
+  startContinueBtn.addEventListener('click', closeStart);
+  $('start-close').addEventListener('click', closeStart);
+  $('sw-start').addEventListener('click', () => {
+    state.showStart = !state.showStart;
+    $('sw-start').setAttribute('aria-checked', String(state.showStart));
+    persist();
+  });
 
   /* ============================================================
      ABOUT
@@ -6262,6 +6312,7 @@ title An Order
       id: 'template.' + t.id, group: 'Templates', title: 'Template: ' + t.title, sub: `${g.label} · ${t.tag}`, run: () => useTemplate(t)
     }))),
 
+    { id: 'help.start', group: 'Help', title: 'Start screen', sub: 'A template, a file or an empty diagram', run: () => openStart() },
     { id: 'help.keys', group: 'Help', title: 'Keyboard shortcuts', run: openShortcuts },
     { id: 'help.source', group: 'Help', title: 'Source code on GitHub', run: () => window.open($('about-source').href, '_blank', 'noopener') },
     { id: 'help.licenses', group: 'Help', title: 'Licences', run: showLicenses },
@@ -6307,7 +6358,7 @@ title An Order
       { label: 'Appearance', note: state.uiTheme === 'dark' ? 'Dark' : 'Light', items: () => cmdRows('view.light', 'view.dark') },
       ...cmdRows('-', 'view.palette')
     ] },
-    { label: 'Help', items: () => cmdRows('help.keys', '-', 'help.source', 'help.licenses', '-', 'help.about') }
+    { label: 'Help', items: () => cmdRows('help.start', 'help.keys', '-', 'help.source', 'help.licenses', '-', 'help.about') }
   ];
 
   // What belongs to the kind of diagram in the editor: how Mermaid draws, the theme a PlantUML
@@ -6664,7 +6715,8 @@ title An Order
     // Never let the browser's own save / open dialogs take over.
     const fileKey = mod && !e.altKey && (key === 's' || (key === 'o' && !e.shiftKey));
     if (fileKey) e.preventDefault();
-    if (modals.length) return;
+    // A dialog takes the keys, but the start screen lets Open through.
+    if (modals.length && !(startOnly() && fileKey && key === 'o')) return;
 
     if (fileKey) {
       closePopover();
@@ -6716,4 +6768,5 @@ title An Order
   if (docKind !== 'mermaid') renderDiagram();   // a draw.io file or a PlantUML diagram doesn't wait for Mermaid
 
   code.focus({ preventScroll: true });
+  if (state.showStart) openStart(true);
 })();

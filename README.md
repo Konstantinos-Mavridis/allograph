@@ -45,7 +45,7 @@ To try it without downloading anything, [open the editor online](https://konstan
 
 1. Download `allograph.html` from the [latest release](https://github.com/Konstantinos-Mavridis/allograph/releases/latest).
 2. Open it in your browser.
-3. Edit the example, open a `.puml`, `.dot` or `.drawio` file, or choose **File > New from template** to start from a ready-made diagram.
+3. On the start screen, choose a template or open a file of your own: a `.mmd`, `.puml`, `.dot` or `.drawio` file, among others. Or close it and edit the example.
 
 You need a current desktop browser. Each release is tested in Microsoft Edge. In Edge and Chrome, **Save** writes straight back to the file you opened; browsers that don't support this download a copy instead.
 
@@ -56,6 +56,7 @@ You need a current desktop browser. Each release is tested in Microsoft Edge. In
 - Live preview, syntax highlighting, and errors linked to the line they are on
 - The drawing leads back to its source: click a shape, a label or a title and the text that made it is selected
 - Find in the source with <kbd>Ctrl</kbd>+<kbd>F</kbd>
+- A start screen when it opens: start from a template, open a file, start with an empty diagram, or continue with the draft kept from last time. A switch on it stops it from coming up, and **Help > Start screen** brings it back
 - 54 templates, grouped by engine, with previews drawn for light or dark as the editor is: 31 for Mermaid, from flowcharts, sequence and class diagrams to Wardley maps and railroad diagrams, 10 for PlantUML, 7 for Graphviz and 6 for draw.io
 - Opens `.mmd`, `.mermaid` and `.txt` files, [PlantUML files](#plantuml-diagrams), [Graphviz files](#graphviz-graphs), Markdown files with a Mermaid, PlantUML or Graphviz block, and [draw.io files](#drawio-diagrams); you can also drop a file onto the page
 - A menu bar, as in a desktop application: **File**, **Edit**, **View** and **Help**, the same whatever is open

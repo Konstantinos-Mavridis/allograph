@@ -896,6 +896,49 @@ kbd:empty { display: none; }
 .dialog p { margin-top: 6px; font-size: 12.5px; line-height: 1.55; color: var(--fg-1); }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
 .dialog-actions .btn { min-width: 76px; }
+/* ---------- Start screen: what allograph opens with ---------- */
+.start { position: relative; width: min(620px, 100%); max-height: 100%; overflow-y: auto; padding: 26px 26px 18px; }
+.start-close { position: absolute; top: 12px; right: 12px; }
+.start-brand { display: flex; align-items: center; gap: 15px; padding-right: 30px; }
+.start-mark { width: 48px; height: 48px; flex: none; border-radius: 12px; box-shadow: 0 12px 26px -12px rgba(0, 0, 0, .6); }
+.start h2 .wordmark { display: block; height: 26px; }
+.start-brand p { margin-top: 7px; }
+.start-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 22px; }
+.start-card {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 16px; border-radius: 11px;
+  text-align: left; background: var(--bg-3); box-shadow: inset 0 0 0 1px var(--line);
+  transition: transform .16s var(--ease), box-shadow .16s;
+}
+.start-card:hover, .start-card:focus-visible {
+  transform: translateY(-2px); outline: none;
+  box-shadow: inset 0 0 0 1px var(--accent-line), 0 14px 30px -16px rgba(0, 0, 0, .55);
+}
+.start-icon {
+  display: grid; place-items: center; width: 34px; height: 34px; margin-bottom: 8px; border-radius: 9px;
+  background: var(--accent-soft); color: var(--accent);
+}
+.start-name { display: block; font-size: 13.5px; font-weight: 600; letter-spacing: -.005em; color: var(--fg-0); }
+.start-note { display: block; font-size: 12px; line-height: 1.45; color: var(--fg-2); }
+.start-empty { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin-top: 16px; font-size: 12px; color: var(--fg-2); }
+.start-kinds { display: flex; flex-wrap: wrap; gap: 6px; }
+.start-kinds .chip { transition: background-color .12s, box-shadow .12s, color .12s; }
+.start-kinds .chip:hover { background: var(--hover); color: var(--fg-0); box-shadow: inset 0 0 0 1px var(--line-3); }
+/* The diagram that is in the editor already: a draft from last time, or the example. */
+.start-continue {
+  display: flex; align-items: center; gap: 12px; width: 100%; margin-top: 18px; padding: 11px 12px 11px 14px;
+  border-radius: 10px; text-align: left; color: var(--fg-2); box-shadow: inset 0 0 0 1px var(--line);
+  transition: background-color .12s, box-shadow .12s;
+}
+.start-continue:hover { background: var(--hover); box-shadow: inset 0 0 0 1px var(--line-2); }
+.start-continue .grow { flex: 1; min-width: 0; }
+.start-continue .start-name, .start-continue .start-note { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.start-continue .start-name { font-size: 13px; }
+.start-foot { display: flex; align-items: center; gap: 10px; margin-top: 16px; font-size: 12px; color: var(--fg-2); }
+@media (max-width: 560px) {
+  .start { padding: 22px 18px 16px; }
+  .start-choices { grid-template-columns: 1fr; }
+}
+
 .about { text-align: center; padding: 28px 24px 20px; }
 .about-mark { width: 72px; height: 72px; border-radius: 18px; box-shadow: 0 14px 32px -14px rgba(0, 0, 0, .6); }
 .about h2 { margin-top: 18px; }

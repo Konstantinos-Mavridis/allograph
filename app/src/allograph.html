@@ -298,6 +298,45 @@
   </div>
 
   <!-- ================= MODALS ================= -->
+  <!-- What allograph opens with. It comes before the other dialogs, which may open above it. -->
+  <div class="modal center" id="modal-start" hidden>
+    <div class="dialog start" role="dialog" aria-modal="true" aria-labelledby="start-title" aria-describedby="start-lead">
+      <button class="icon-btn start-close" id="start-close" type="button" aria-label="Close the start screen"><svg class="ic"><use href="#i-x"/></svg></button>
+      <div class="start-brand">
+        <svg class="start-mark" viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="start-tile" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1b232d"/><stop offset="1" stop-color="#0a0e13"/></linearGradient><linearGradient id="start-edge" gradientUnits="userSpaceOnUse" x1="5" y1="6" x2="27" y2="27"><stop offset="0" stop-color="#5ff2d0"/><stop offset="1" stop-color="#38a6f6"/></linearGradient></defs><rect width="32" height="32" rx="8" fill="url(#start-tile)"/><rect x=".5" y=".5" width="31" height="31" rx="7.5" fill="none" stroke="#fff" stroke-opacity=".1"/><path d="M11 9.500 4.500 16 11 22.500M21 9.500 27.500 16 21 22.500" fill="none" stroke="url(#start-edge)" stroke-width="2.400" stroke-linecap="round" stroke-linejoin="round"/><path d="M16 11.500 20.500 16 16 20.500 11.500 16z" fill="#fff"/></svg>
+        <div>
+          <h2 id="start-title"><svg class="wordmark" viewBox="34 -780 4215 1100" role="img" aria-label="allograph"><use href="#wordmark"/></svg></h2>
+          <p id="start-lead">Diagrams as code, and draw.io diagrams too. Where would you like to start?</p>
+        </div>
+      </div>
+      <div class="start-choices">
+        <button class="start-card" id="start-templates" type="button">
+          <span class="start-icon"><svg class="ic"><use href="#i-grid"/></svg></span>
+          <span class="start-name">Start from a template</span>
+          <span class="start-note" id="start-templates-note"></span>
+        </button>
+        <button class="start-card" id="start-open" type="button">
+          <span class="start-icon"><svg class="ic"><use href="#i-folder"/></svg></span>
+          <span class="start-name">Open a file</span>
+          <span class="start-note">A Mermaid, PlantUML, Graphviz, draw.io or Markdown file. Dropping one on the window opens it too.</span>
+        </button>
+      </div>
+      <div class="start-empty">
+        <span id="start-empty-label">Or start with an empty one</span>
+        <div class="start-kinds" id="start-kinds" role="group" aria-labelledby="start-empty-label"></div>
+      </div>
+      <button class="start-continue" id="start-continue" type="button">
+        <svg class="ic"><use href="#i-pencil"/></svg>
+        <span class="grow"><span class="start-name" id="start-continue-name"></span><span class="start-note" id="start-continue-note"></span></span>
+        <svg class="ic ic-sm"><use href="#i-chev-r"/></svg>
+      </button>
+      <div class="start-foot">
+        <button class="switch" id="sw-start" type="button" role="switch" aria-checked="true" aria-labelledby="sw-start-label"></button>
+        <span id="sw-start-label">Show this when allograph opens</span>
+      </div>
+    </div>
+  </div>
+
   <div class="modal" id="modal-cmd" hidden>
     <div class="palette" role="dialog" aria-modal="true" aria-label="Command palette">
       <div class="palette-in">
