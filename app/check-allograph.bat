@@ -13,8 +13,9 @@ exit /b %ERRORLEVEL%
 # Checks the built page the way people use it: opened from disk, with no network.
 # Mermaid must draw the starting diagram, draw.io's viewer
 # must draw a draw.io file that uses a stencil shape, PlantUML's engine must
-# draw a PlantUML diagram, Graphviz must draw a graph, and an ArchiMate model
-# and a UML model must each be drawn.
+# draw a PlantUML diagram, and one that includes a part of its standard library,
+# Graphviz must draw a graph, D2 must draw a diagram, and an ArchiMate model,
+# a UML model and a BPMN diagram must each be drawn.
 #
 #   app\check-allograph.bat [page]   (default: app\dist\allograph.html)
 #
@@ -50,6 +51,9 @@ if ($plantuml.Count -ne 1) { Stop-Check 'third-party.json should list PlantUML o
 # Viz.js is Graphviz in a script: the page shows the version of the Graphviz inside it.
 $graphviz = @($libraries | Where-Object { $_.name -eq 'Viz.js' } | ForEach-Object { "$($_.graphviz)" })
 if ($graphviz.Count -ne 1 -or -not $graphviz[0]) { Stop-Check 'third-party.json should list Viz.js once, with the version of its Graphviz' }
+# D2.js is D2 in a module: the page shows the version of the D2 inside it.
+$d2 = @($libraries | Where-Object { $_.name -eq 'D2.js' } | ForEach-Object { "$($_.d2)" })
+if ($d2.Count -ne 1 -or -not $d2[0]) { Stop-Check 'third-party.json should list D2.js once, with the version of its D2' }
 
 # A draw.io file with a plain shape and one from a stencil library (the AWS icons), as the
 # draft the page starts with: the page keeps its draft in the browser's storage under this key.
@@ -69,9 +73,15 @@ $seed = "localStorage.setItem($key, JSON.stringify($(@{ code = $file } | Convert
 # The same, with a PlantUML diagram as the draft.
 $puml = "@startuml`nAlice -> Bob : Hello`nBob --> Alice : Hi`n@enduml"
 $seedPuml = "localStorage.setItem($key, JSON.stringify($(@{ code = $puml } | ConvertTo-Json -Compress)));"
+# And with one that includes C4, a part of PlantUML's standard library that the page holds.
+$c4 = "@startuml`n!include <C4/C4_Context>`nPerson(user, `"CheckUser`")`nSystem(app, `"CheckSystem`")`nRel(user, app, `"Uses`")`n@enduml"
+$seedC4 = "localStorage.setItem($key, JSON.stringify($(@{ code = $c4 } | ConvertTo-Json -Compress)));"
 # And with a graph in Graphviz's DOT language.
 $dot = "digraph Check {`n  first -> second;`n}"
 $seedDot = "localStorage.setItem($key, JSON.stringify($(@{ code = $dot } | ConvertTo-Json -Compress)));"
+# And with a diagram in D2: the page takes it for D2 by its arrow, as it has no name that says so.
+$d2Source = 'check_a -> check_b: joins'
+$seedD2 = "localStorage.setItem($key, JSON.stringify($(@{ code = $d2Source } | ConvertTo-Json -Compress)));"
 # And with an ArchiMate model in the exchange format: one element, placed in one view.
 $model = '<model xmlns="http://www.opengroup.org/xsd/archimate/3.0/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" identifier="check">' +
     '<elements><element identifier="actor" xsi:type="BusinessActor"><name>Actor</name></element></elements>' +
@@ -84,6 +94,12 @@ $uml = '<xmi:XMI xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmlns:uml="htt
     '<packagedElement xmi:type="uml:Class" xmi:id="special" name="CheckSpecial"><generalization xmi:id="is" general="general"/></packagedElement>' +
     '</uml:Model></xmi:XMI>'
 $seedUml = "localStorage.setItem($key, JSON.stringify($(@{ code = $uml } | ConvertTo-Json -Compress)));"
+# And with a BPMN file: one task for a person to do, and the diagram that places it.
+$bpmn = '<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" id="check">' +
+    '<process id="process"><userTask id="check-task" name="Task"/></process>' +
+    '<bpmndi:BPMNDiagram id="diagram"><bpmndi:BPMNPlane id="plane" bpmnElement="process"><bpmndi:BPMNShape id="shape" bpmnElement="check-task">' +
+    '<dc:Bounds x="20" y="20" width="100" height="80"/></bpmndi:BPMNShape></bpmndi:BPMNPlane></bpmndi:BPMNDiagram></definitions>'
+$seedBpmn = "localStorage.setItem($key, JSON.stringify($(@{ code = $bpmn } | ConvertTo-Json -Compress)));"
 
 function Get-Dom([string]$name, [string]$content) {
     # A copy of the page with a browser profile of its own; returns what Edge shows, or throws.
@@ -143,6 +159,16 @@ try {
         }
     }
     if (-not $failure) {
+        # A copy of the page that starts with the diagram that includes C4: what the library
+        # defines is only there if the page gave the engine the library.
+        $version = $plantuml[0]
+        try { $result = Get-Dom 'plantuml-c4' $html.Replace($seedAt, "$seedC4`n    $seedAt") } catch { $failure = "PlantUML's C4 library: $($_.Exception.Message)" }
+        if (-not $failure) {
+            if ($result -notmatch 'id="output"><svg[^>]*>[\s\S]*CheckUser[\s\S]*CheckSystem') { $failure = "PlantUML's C4 library: the diagram that includes it was not drawn" }
+            else { Write-Host "  PlantUML $version draws a diagram that includes C4, from disk and offline." }
+        }
+    }
+    if (-not $failure) {
         # A copy of the page that starts with the graph. Graphviz draws each node as a group
         # of that class, and each edge as one of its own.
         $version = $graphviz[0]
@@ -152,6 +178,26 @@ try {
             if ($shown -cne "Graphviz $version") { $failure = "Graphviz $version`: the page shows `"$shown`" as its version" }
             elseif ($result -notmatch 'id="output"><svg[^>]*>[\s\S]*class="node"[\s\S]*class="edge"') { $failure = "Graphviz $version`: no graph was drawn" }
             else { Write-Host "  Graphviz $version draws its graph, from disk and offline." }
+        }
+    }
+    if (-not $failure) {
+        # A copy of the page that starts with the D2 diagram. D2 is WebAssembly in a worker that
+        # the page starts from inside itself, and it marks each shape of a drawing with its key
+        # in Base64: Y2hlY2tfYQ== is check_a.
+        # The other pages are done within the time that Edge is told to make pass at once. That
+        # time runs on past a worker, which works by the clock on the wall. So this page keeps
+        # itself busy, a slice of some tens of milliseconds at a time, until D2 has drawn or
+        # enough slices have passed.
+        $version = $d2[0]
+        $hold = '<script>(function hold(n) { if (document.querySelector("#output svg") || n > 600) return; for (var i = 0, x = 0; i < 3e7; i++) x += i; setTimeout(function () { hold(n + 1); }, 10); })(0);</script>'
+        $seeded = $html.Replace($seedAt, "$seedD2`n    $seedAt")
+        $end = $seeded.LastIndexOf('</body>')
+        try { $result = Get-Dom 'd2' ($seeded.Substring(0, $end) + $hold + $seeded.Substring($end)) } catch { $failure = "D2 $version`: $($_.Exception.Message)" }
+        if (-not $failure) {
+            $shown = [regex]::Match($result, 'id="st-engine"[^>]*>([^<]*)<').Groups[1].Value
+            if ($shown -cne "D2 $version") { $failure = "D2 $version`: the page shows `"$shown`" as its version" }
+            elseif ($result -notmatch 'id="output"><svg[^>]*>[\s\S]*class="Y2hlY2tfYQ=="') { $failure = "D2 $version`: no diagram was drawn" }
+            else { Write-Host "  D2 $version draws its diagram, from disk and offline." }
         }
     }
     if (-not $failure) {
@@ -182,6 +228,21 @@ try {
             elseif ($result -notmatch 'id="output"><svg[^>]*>[\s\S]*CheckGeneral[\s\S]*CheckSpecial') { $failure = 'UML: no class diagram was drawn' }
             elseif ($result -notmatch 'data-source-line="4" data-link-type="extension"') { $failure = 'UML: the classes were drawn without the line between them' }
             else { Write-Host "  A UML model is drawn by PlantUML $version, from disk and offline." }
+        }
+    }
+    if (-not $failure) {
+        # A copy of the page that starts with the BPMN file. The page writes the diagram out as
+        # a draw.io page and the draw.io viewer draws it: the task is a shape of its BPMN
+        # library, which is a box and, in further marks, the figure of a person in its corner.
+        $version = $drawio[0]
+        $engine = "BPMN $([char]0xB7) draw.io $version"
+        try { $result = Get-Dom 'bpmn' $html.Replace($seedAt, "$seedBpmn`n    $seedAt") } catch { $failure = "BPMN: $($_.Exception.Message)" }
+        if (-not $failure) {
+            $shown = [regex]::Match($result, 'id="st-engine"[^>]*>([^<]*)<').Groups[1].Value
+            if ($shown -cne $engine) { $failure = "BPMN: the page shows `"$shown`" as what draws the diagram" }
+            elseif ($result -notmatch 'id="output"><svg[^>]*>[\s\S]*data-cell-id="check-task"') { $failure = 'BPMN: no diagram was drawn' }
+            elseif ($result -notmatch 'data-cell-id="check-task"><g[^>]*>(<path[^>]*></path>){5}') { $failure = 'BPMN: the task was drawn without its marker' }
+            else { Write-Host "  A BPMN diagram is drawn by draw.io $version, from disk and offline." }
         }
     }
 } finally {

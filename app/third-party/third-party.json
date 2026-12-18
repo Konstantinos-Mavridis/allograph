@@ -96,6 +96,76 @@
       ]
     },
     {
+      "name": "C4-PlantUML",
+      "version": "2.14.0",
+      "license": "MIT",
+      "files": [
+        {
+          "file": "plantuml/1.2026.10/stdlib/c4.min.js",
+          "url": "https://raw.githubusercontent.com/plantuml/plantuml/v1.2026.10/src/main/teavm/stdlib/c4.min.js",
+          "sha256": "455ba941efb5b1bed8de33dd2f55db53c7be0de7f86aabe04bcbc3d1024051e7",
+          "use": "engine"
+        },
+        {
+          "file": "plantuml/1.2026.10/stdlib/c4-LICENSE",
+          "url": "https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/v2.14.0/LICENSE",
+          "sha256": "72b90d259fedc994910705546590d07ab5bc850581f89e5a4d96ee4052e6747f",
+          "use": "notice"
+        }
+      ]
+    },
+    {
+      "name": "Archimate-PlantUML",
+      "version": "3.2.2",
+      "license": "MIT",
+      "files": [
+        {
+          "file": "plantuml/1.2026.10/stdlib/archimate.min.js",
+          "url": "https://raw.githubusercontent.com/plantuml/plantuml/v1.2026.10/src/main/teavm/stdlib/archimate.min.js",
+          "sha256": "71474d49e5c0cbfa47d5f41c3fc7656f6715acb431678957d8e84e20564a1256",
+          "use": "engine"
+        },
+        {
+          "file": "plantuml/1.2026.10/stdlib/archimate-LICENSE",
+          "url": "https://raw.githubusercontent.com/plantuml-stdlib/Archimate-PlantUML/v3.2.2/LICENSE",
+          "sha256": "cbca6165b618433550f518b08c5dc7a08a46ce033863eb1ba2de8b43e4601900",
+          "use": "notice"
+        }
+      ]
+    },
+    {
+      "name": "D2.js",
+      "version": "0.4.0",
+      "license": "MPL-2.0",
+      "d2": "0.11.0",
+      "files": [
+        {
+          "file": "d2/0.4.0/index.js",
+          "url": "https://cdn.jsdelivr.net/npm/@d2lang/d2@0.4.0/dist/browser/index.js",
+          "sha256": "6a1ef58ef038cbe376fb8a0b051befe7f5b4e5469300d3c587487323f7c09057",
+          "use": "engine"
+        },
+        {
+          "file": "d2/0.4.0/worker.js",
+          "url": "https://cdn.jsdelivr.net/npm/@d2lang/d2@0.4.0/dist/browser/worker.js",
+          "sha256": "d0297b5d354f2db711bfc22d9899238ec487a2c0dd29a75d4b1cd018595a61d3",
+          "use": "engine"
+        },
+        {
+          "file": "d2/0.4.0/LICENSE.txt",
+          "url": "https://cdn.jsdelivr.net/npm/@d2lang/d2@0.4.0/LICENSE.txt",
+          "sha256": "97933e571f92c0b21e09a59fe67d7ce9a77d3eac5efe5f341756d5f93d191775",
+          "use": "notice"
+        },
+        {
+          "file": "d2/0.4.0/THIRD_PARTY_NOTICES.txt",
+          "url": "https://cdn.jsdelivr.net/npm/@d2lang/d2@0.4.0/THIRD_PARTY_NOTICES.txt",
+          "sha256": "6ca00aa321029f496da891f85f5bd363fa76b8fe8b52317bb3fe205dd88f22c4",
+          "use": "notice"
+        }
+      ]
+    },
+    {
       "name": "Viz.js",
       "version": "3.32.0",
       "license": "MIT",

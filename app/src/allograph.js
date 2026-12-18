@@ -22,21 +22,38 @@
   const isPlantuml = (src) => /^(?:\s*'[^\n]*\n)*\s*@start/i.test(src);
   const isDot = (src) => /^(?:\s|(?=((?:\/\/|#)[^\n]*|\/\*[\s\S]*?\*\/))\1)*(?:strict\s+)?(?:di)?graph\b(?:\s*(?:[A-Za-z_\u0080-\uffff][\w\u0080-\uffff]*|-?(?:\.\d+|\d+(?:\.\d*)?)|"(?:[^"\\]|\\[\s\S])*"|<[^<>]*>))?\s*\{/i.test(src);
   // An ArchiMate model: XML too, whose first element is <model> in the namespace of The Open
-  // Group's exchange format, or in that of the Archi tool.
-  const isArchimate = (src) => /^\s*(?:<\?xml[^>]*\?>\s*)?(?:<\!--[\s\S]*?--\>\s*)*<(?:\w+:)?model\b[^>]*\sxmlns(?::\w+)?="http:\/\/www\.(?:opengroup\.org\/xsd\/archimate|archimatetool\.com\/archimate)/.test(src.slice(0, 4000));
+  // Group's exchange format, or in that of the Archi tool. Before its first element an XML file
+  // may have its declaration, other instructions such as a stylesheet's, comments and a DOCTYPE.
+  const isArchimate = (src) => /^\s*(?:<\?[^>]*\?>\s*|<\!--[\s\S]*?--\>\s*|<\!DOCTYPE[^>]*>\s*)*<(?:\w+:)?model\b[^>]*\sxmlns(?::\w+)?="http:\/\/www\.(?:opengroup\.org\/xsd\/archimate|archimatetool\.com\/archimate)/.test(src.slice(0, 4000));
   // A UML model: XML once more, in XMI. Its first element is <xmi:XMI>, or a <uml:Model> or a
   // <uml:Package> by itself, and names UML's namespace: the OMG's, or that of Eclipse's UML2. An
   // <XMI> with an xmi.version is XMI 1, which is said to be too old where the model is read.
-  const isUml = (src) => /^\s*(?:<\?xml[^>]*\?>\s*)?(?:<\!--[\s\S]*?--\>\s*)*<(?:(?:\w+:)?(?:XMI|Model|Package|Profile)\b[^>]*\sxmlns:\w+="http:\/\/(?:www\.omg\.org\/spec\/UML\/|schema\.omg\.org\/spec\/UML\/|www\.eclipse\.org\/uml2\/)|XMI\b[^>]*\sxmi\.version=)/.test(src.slice(0, 4000));
+  const isUml = (src) => /^\s*(?:<\?[^>]*\?>\s*|<\!--[\s\S]*?--\>\s*|<\!DOCTYPE[^>]*>\s*)*<(?:(?:\w+:)?(?:XMI|Model|Package|Profile)\b[^>]*\sxmlns:\w+="http:\/\/(?:www\.omg\.org\/spec\/UML\/|schema\.omg\.org\/spec\/UML\/|www\.eclipse\.org\/uml2\/)|XMI\b[^>]*\sxmi\.version=)/.test(src.slice(0, 4000));
+  // A BPMN file: XML whose first element is <definitions> in the namespace of BPMN 2.0.
+  const isBpmn = (src) => /^\s*(?:<\?[^>]*\?>\s*|<\!--[\s\S]*?--\>\s*|<\!DOCTYPE[^>]*>\s*)*<(?:[\w.-]+:)?definitions\b[^>]*\sxmlns(?::[\w.-]+)?="http:\/\/www\.omg\.org\/spec\/BPMN\/20100524\/MODEL"/.test(src.slice(0, 4000));
+  // D2 has no line that says what it is, as the others have. A file named .d2 is D2. So is text
+  // whose first line, after any comments of D2's, joins two things or gives one a value, and
+  // starts with no word that starts a Mermaid diagram: "a -> b" and "title: Orders" are D2.
+  let docName = () => '';   // the name of the file in the editor, once there is one to ask
+  const MERMAID_OPENS = /^(?:graph|flowchart|sequenceDiagram|classDiagram|stateDiagram|erDiagram|journey|gantt|pie|quadrantChart|requirementDiagram|gitGraph|C4[A-Z]\w+|mindmap|timeline|zenuml|sankey|xychart|block|packet|kanban|architecture|radar|treemap|venn|ishikawa|treeView|wardley|usecase|eventmodeling|swimlane|railroad|cynefin|info)\b/;
+  const isD2 = (src) => {
+    if (/\.d2$/i.test(docName())) return true;
+    const first = (/^(?:[ \t]*(?:#[^\n]*)?\n)*[ \t]*([^\n]*)/.exec(src) || [])[1] || '';
+    return /->|<-|--|:\s*\S/.test(first) && !/^(?:---|%%)/.test(first) && !MERMAID_OPENS.test(first);
+  };
   // `isDrawio` is true of any XML, so the kinds of XML that are not draw.io's are asked first.
-  const kindOf = (src) => (isArchimate(src) ? 'archimate' : isUml(src) ? 'uml' : isDrawio(src) ? 'drawio' : isPlantuml(src) ? 'plantuml' : isDot(src) ? 'dot' : 'mermaid');
+  // D2 is asked last, as any text that the others don't claim could be D2.
+  const kindOf = (src) => (isArchimate(src) ? 'archimate' : isUml(src) ? 'uml' : isBpmn(src) ? 'bpmn' : isDrawio(src) ? 'drawio' : isPlantuml(src) ? 'plantuml' : isDot(src) ? 'dot'
+    : isD2(src) ? 'd2' : 'mermaid');
   // The kinds whose files hold pages: the pages of a draw.io file, the views of an ArchiMate
   // model, the diagrams that allograph makes of a UML model.
-  const hasPages = (kind) => kind === 'drawio' || kind === 'archimate' || kind === 'uml';
+  const hasPages = (kind) => kind === 'drawio' || kind === 'archimate' || kind === 'uml' || kind === 'bpmn';
   // The ending of a file of each kind, for one that has no name yet.
   // An ArchiMate model in the exchange format is an .xml file; one that Archi saved, an .archimate.
   // A UML model is an .xmi file; one that a tool built on Eclipse's UML2 saved, a .uml.
-  const KIND_EXT = { mermaid: '.mmd', drawio: '.drawio', plantuml: '.puml', dot: '.dot', archimate: '.xml', uml: '.xmi' };
+  const KIND_EXT = { mermaid: '.mmd', drawio: '.drawio', plantuml: '.puml', dot: '.dot', d2: '.d2', archimate: '.xml', uml: '.xmi', bpmn: '.bpmn' };
+  // What the chip above the editor calls a model that another engine draws.
+  const KIND_CHIPS = { archimate: 'ArchiMate', uml: 'UML', bpmn: 'BPMN' };
   const kindExt = (src) => (kindOf(src) === 'archimate' && /archimatetool\.com\/archimate/.test(src.slice(0, 4000)) ? '.archimate'
     : kindOf(src) === 'uml' && /\sxmlns:\w+="http:\/\/www\.eclipse\.org\/uml2\//.test(src.slice(0, 4000)) ? '.uml' : KIND_EXT[kindOf(src)]);
 
@@ -90,6 +107,17 @@ Web -> Store : Query
 Store --> Web : Rows
 Web --> User : Response
 @enduml`;
+
+  const BLANK_D2 = `direction: right
+
+start: Start {shape: oval}
+step: Process step
+check: Decision {shape: diamond}
+done: Done {shape: oval}
+
+start -> step -> check
+check -> done: yes
+check -> step: no`;
 
   const BLANK_DOT = `digraph {
   rankdir=LR;
@@ -201,6 +229,39 @@ Web --> User : Response
     </packagedElement>
   </uml:Model>
 </xmi:XMI>`;
+
+  // A process in BPMN 2.0, and after it the diagram of it: where each shape is, and each line.
+  const BLANK_BPMN = `<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" id="definitions" targetNamespace="https://example.org/process">
+  <process id="process" name="New process" isExecutable="false">
+    <startEvent id="start" name="Start"/>
+    <task id="step" name="Do the work"/>
+    <endEvent id="done" name="Done"/>
+    <sequenceFlow id="to-step" sourceRef="start" targetRef="step"/>
+    <sequenceFlow id="to-done" sourceRef="step" targetRef="done"/>
+  </process>
+  <bpmndi:BPMNDiagram id="diagram" name="New process">
+    <bpmndi:BPMNPlane id="plane" bpmnElement="process">
+      <bpmndi:BPMNShape id="start-shape" bpmnElement="start">
+        <dc:Bounds x="82" y="102" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="step-shape" bpmnElement="step">
+        <dc:Bounds x="170" y="80" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="done-shape" bpmnElement="done">
+        <dc:Bounds x="322" y="102" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="to-step-line" bpmnElement="to-step">
+        <di:waypoint x="118" y="120"/>
+        <di:waypoint x="170" y="120"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="to-done-line" bpmnElement="to-done">
+        <di:waypoint x="270" y="120"/>
+        <di:waypoint x="322" y="120"/>
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</definitions>`;
 
   const TEMPLATES = [
     {
@@ -1644,6 +1705,191 @@ title An Order
 @endjson`
     },
     {
+      id: 'plantuml-c4-context', tag: 'C4 context', kind: 'plantuml', title: 'Shop in its Context',
+      desc: 'A system, the people who use it and the systems it leans on, with the C4 library of PlantUML’s standard library.',
+      code: `@startuml
+!include <C4/C4_Context>
+title Web shop: system context
+
+Person(customer, "Customer", "Buys goods and tracks orders")
+Person(clerk, "Warehouse clerk", "Picks and packs orders")
+System(shop, "Web shop", "Shows the catalogue, takes orders and payments")
+System_Ext(pay, "Payment provider", "Charges cards")
+System_Ext(courier, "Courier", "Collects and delivers parcels")
+System_Ext(mail, "Mail service", "Sends order confirmations")
+
+Rel(customer, shop, "Shops with")
+Rel(clerk, shop, "Sees what to pack in")
+Rel(shop, pay, "Charges through")
+Rel(shop, courier, "Books deliveries with")
+Rel(shop, mail, "Sends mail through")
+Rel(mail, customer, "Delivers confirmations to")
+SHOW_LEGEND()
+@enduml`
+    },
+    {
+      id: 'plantuml-c4-container', tag: 'C4 containers', kind: 'plantuml', title: 'Shop Containers',
+      desc: 'The same system one level down: the applications and stores inside it, and what they say to one another.',
+      code: `@startuml
+!include <C4/C4_Container>
+title Web shop: containers
+
+Person(customer, "Customer", "Buys goods and tracks orders")
+System_Boundary(shop, "Web shop") {
+  Container(web, "Storefront", "React", "Shows the catalogue and takes orders")
+  Container(api, "Order API", "Kotlin", "Places and tracks orders")
+  ContainerDb(db, "Orders", "PostgreSQL", "Orders and their lines")
+  ContainerQueue(events, "Order events", "Kafka", "What happened to each order")
+  Container(worker, "Fulfilment worker", "Go", "Books couriers and sends mail")
+}
+System_Ext(pay, "Payment provider", "Charges cards")
+System_Ext(courier, "Courier", "Collects and delivers parcels")
+
+Rel(customer, web, "Shops with", "HTTPS")
+Rel(web, api, "Calls", "JSON/HTTPS")
+Rel(api, db, "Reads and writes", "SQL")
+Rel(api, pay, "Charges through", "HTTPS")
+Rel(api, events, "Publishes to")
+Rel(worker, events, "Reads from")
+Rel(worker, courier, "Books deliveries with", "HTTPS")
+SHOW_LEGEND()
+@enduml`
+    },
+    {
+      id: 'd2-request', tag: 'Containers', kind: 'd2', title: 'Request Path',
+      desc: 'What a request passes through: shapes inside a container, connections out of it by the path of a shape, and a note in Markdown.',
+      code: `direction: right
+
+user: Customer {shape: person}
+cdn: CDN {shape: cloud}
+shop: Web shop {
+  web: Storefront
+  api: Order API
+  db: Orders {shape: cylinder}
+  queue: Order events {shape: queue}
+
+  web -> api: JSON
+  api -> db: reads and writes
+  api -> queue: publishes
+}
+pay: Payment provider {shape: hexagon}
+
+user -> cdn: HTTPS
+cdn -> shop.web
+shop.api -> pay: charges through
+
+note: |md
+  ## Orders
+  Paid **before** they ship.
+|
+note -> shop.db {style.stroke-dash: 4}`
+    },
+    {
+      id: 'd2-tables', tag: 'Tables', kind: 'd2', title: 'Shop Tables',
+      desc: 'Database tables with their columns and keys, joined column to column.',
+      code: `direction: right
+
+customers: {
+  shape: sql_table
+  id: int {constraint: primary_key}
+  email: varchar {constraint: unique}
+  name: varchar
+}
+
+orders: {
+  shape: sql_table
+  id: int {constraint: primary_key}
+  customer_id: int {constraint: foreign_key}
+  status: varchar
+  placed_at: timestamp
+}
+
+order_lines: {
+  shape: sql_table
+  id: int {constraint: primary_key}
+  order_id: int {constraint: foreign_key}
+  sku: varchar
+  quantity: int
+  price: decimal
+}
+
+orders.customer_id -> customers.id
+order_lines.order_id -> orders.id`
+    },
+    {
+      id: 'd2-sequence', tag: 'Sequence', kind: 'd2', title: 'Checkout Messages',
+      desc: 'A sequence diagram: actors across the top, messages in the order they are written, and a group around the ones that belong together.',
+      code: `shape: sequence_diagram
+
+customer: Customer
+shop: Web shop
+pay: Payment provider
+warehouse: Warehouse
+
+customer -> shop: Check out
+payment: Payment {
+  shop -> pay: Charge the total
+  pay -> shop: Approved
+}
+shop -> warehouse: Pack the order
+shop -> customer: Order confirmed {style.stroke-dash: 4}`
+    },
+    {
+      id: 'd2-classes', tag: 'Classes', kind: 'd2', title: 'Order Classes',
+      desc: 'Classes with their fields and methods, and the lines between them with their own arrowheads.',
+      code: `direction: right
+
+Customer: {
+  shape: class
+  +name: string
+  +email: string
+  +place(cart Cart): Order
+}
+
+Order: {
+  shape: class
+  -number: string
+  +status: Status
+  +total(): decimal
+  +cancel(): void
+}
+
+OrderLine: {
+  shape: class
+  +quantity: int
+  +price: decimal
+}
+
+Customer -> Order: places
+Order -> OrderLine: holds {
+  source-arrowhead.shape: diamond
+  source-arrowhead.style.filled: true
+}`
+    },
+    {
+      id: 'd2-grid', tag: 'Grid', kind: 'd2', title: 'Release Board',
+      desc: 'Shapes set in a grid of two rows, with a class of styles shared by the ones that are done.',
+      code: `grid-rows: 2
+grid-gap: 16
+
+classes: {
+  done: {
+    style: {
+      fill: "#d8f5e3"
+      stroke: "#2f9e6e"
+      font-color: "#1b4332"
+    }
+  }
+}
+
+plan: Plan {class: done}
+build: Build {class: done}
+review: Review {class: done}
+test: Test
+stage: Stage
+ship: Ship {shape: oval}`
+    },
+    {
       id: 'graphviz-pipeline', tag: 'Clusters', kind: 'dot', title: 'Delivery Pipeline',
       desc: 'Checks that run side by side, then a release with an approval, as clusters.',
       code: `digraph Pipeline {
@@ -2370,6 +2616,393 @@ title An Order
     </packagedElement>
   </uml:Model>
 </xmi:XMI>`
+    },
+    {
+      id: 'bpmn-order', tag: 'Lanes', kind: 'bpmn', title: 'Order Fulfilment',
+      desc: 'An order in a web shop, in two lanes: a message starts it, a gateway asks whether the goods are in stock, and each way ends in an event of its own.',
+      code: `<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" id="order-fulfilment" targetNamespace="https://example.org/order">
+  <collaboration id="shop">
+    <participant id="pool" name="Web shop" processRef="fulfilment"/>
+  </collaboration>
+  <process id="fulfilment" name="Order fulfilment" isExecutable="false">
+    <laneSet id="lanes">
+      <lane id="sales" name="Sales">
+        <flowNodeRef>placed</flowNodeRef>
+        <flowNodeRef>check</flowNodeRef>
+        <flowNodeRef>in-stock</flowNodeRef>
+        <flowNodeRef>refund</flowNodeRef>
+        <flowNodeRef>refused</flowNodeRef>
+      </lane>
+      <lane id="warehouse" name="Warehouse">
+        <flowNodeRef>pick</flowNodeRef>
+        <flowNodeRef>book</flowNodeRef>
+        <flowNodeRef>shipped</flowNodeRef>
+      </lane>
+    </laneSet>
+    <startEvent id="placed" name="Order placed">
+      <messageEventDefinition id="placed-message"/>
+    </startEvent>
+    <userTask id="check" name="Check the order"/>
+    <exclusiveGateway id="in-stock" name="In stock?" default="to-refund"/>
+    <serviceTask id="refund" name="Refund the customer"/>
+    <endEvent id="refused" name="Order refused"/>
+    <manualTask id="pick" name="Pick and pack"/>
+    <serviceTask id="book" name="Book the courier"/>
+    <endEvent id="shipped" name="Order shipped">
+      <messageEventDefinition id="shipped-message"/>
+    </endEvent>
+    <sequenceFlow id="to-check" sourceRef="placed" targetRef="check"/>
+    <sequenceFlow id="to-stock" sourceRef="check" targetRef="in-stock"/>
+    <sequenceFlow id="to-refund" name="No" sourceRef="in-stock" targetRef="refund"/>
+    <sequenceFlow id="to-refused" sourceRef="refund" targetRef="refused"/>
+    <sequenceFlow id="to-pick" name="Yes" sourceRef="in-stock" targetRef="pick"/>
+    <sequenceFlow id="to-book" sourceRef="pick" targetRef="book"/>
+    <sequenceFlow id="to-shipped" sourceRef="book" targetRef="shipped"/>
+  </process>
+  <bpmndi:BPMNDiagram id="diagram" name="Order fulfilment">
+    <bpmndi:BPMNPlane id="plane" bpmnElement="shop">
+      <bpmndi:BPMNShape id="pool-shape" bpmnElement="pool" isHorizontal="true">
+        <dc:Bounds x="40" y="40" width="780" height="380"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="sales-shape" bpmnElement="sales" isHorizontal="true">
+        <dc:Bounds x="70" y="40" width="750" height="190"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="warehouse-shape" bpmnElement="warehouse" isHorizontal="true">
+        <dc:Bounds x="70" y="230" width="750" height="190"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="placed-shape" bpmnElement="placed">
+        <dc:Bounds x="122" y="117" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="check-shape" bpmnElement="check">
+        <dc:Bounds x="200" y="95" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="in-stock-shape" bpmnElement="in-stock" isMarkerVisible="true">
+        <dc:Bounds x="350" y="110" width="50" height="50"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="refund-shape" bpmnElement="refund">
+        <dc:Bounds x="450" y="95" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="refused-shape" bpmnElement="refused">
+        <dc:Bounds x="602" y="117" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="pick-shape" bpmnElement="pick">
+        <dc:Bounds x="450" y="285" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="book-shape" bpmnElement="book">
+        <dc:Bounds x="600" y="285" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="shipped-shape" bpmnElement="shipped">
+        <dc:Bounds x="742" y="307" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="to-check-line" bpmnElement="to-check">
+        <di:waypoint x="158" y="135"/>
+        <di:waypoint x="200" y="135"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="to-stock-line" bpmnElement="to-stock">
+        <di:waypoint x="300" y="135"/>
+        <di:waypoint x="350" y="135"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="to-refund-line" bpmnElement="to-refund">
+        <di:waypoint x="400" y="135"/>
+        <di:waypoint x="450" y="135"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="to-refused-line" bpmnElement="to-refused">
+        <di:waypoint x="550" y="135"/>
+        <di:waypoint x="602" y="135"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="to-pick-line" bpmnElement="to-pick">
+        <di:waypoint x="375" y="160"/>
+        <di:waypoint x="375" y="325"/>
+        <di:waypoint x="450" y="325"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="to-book-line" bpmnElement="to-book">
+        <di:waypoint x="550" y="325"/>
+        <di:waypoint x="600" y="325"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="to-shipped-line" bpmnElement="to-shipped">
+        <di:waypoint x="700" y="325"/>
+        <di:waypoint x="742" y="325"/>
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</definitions>`
+    },
+    {
+      id: 'bpmn-support', tag: 'Collaboration', kind: 'bpmn', title: 'Support Ticket',
+      desc: 'Two participants and the messages between them, a timer on the edge of a task that escalates after two days without stopping it, and a note.',
+      code: `<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" id="support-ticket" targetNamespace="https://example.org/support">
+  <collaboration id="support">
+    <participant id="customer" name="Customer"/>
+    <participant id="desk" name="Support desk" processRef="ticket"/>
+    <messageFlow id="asks" name="Question" sourceRef="customer" targetRef="received"/>
+    <messageFlow id="answers" name="Answer" sourceRef="answer" targetRef="customer"/>
+  </collaboration>
+  <process id="ticket" name="Handle a ticket" isExecutable="false">
+    <startEvent id="received" name="Ticket received">
+      <messageEventDefinition id="received-message"/>
+    </startEvent>
+    <userTask id="classify" name="Classify the ticket"/>
+    <exclusiveGateway id="known" name="Known issue?"/>
+    <serviceTask id="send-fix" name="Send the known fix"/>
+    <userTask id="investigate" name="Investigate"/>
+    <boundaryEvent id="late" name="2 days" attachedToRef="investigate" cancelActivity="false">
+      <timerEventDefinition id="late-timer"/>
+    </boundaryEvent>
+    <endEvent id="escalated" name="Escalated">
+      <escalationEventDefinition id="escalated-up"/>
+    </endEvent>
+    <exclusiveGateway id="merge"/>
+    <sendTask id="answer" name="Answer the customer"/>
+    <endEvent id="closed" name="Ticket closed"/>
+    <sequenceFlow id="to-classify" sourceRef="received" targetRef="classify"/>
+    <sequenceFlow id="to-known" sourceRef="classify" targetRef="known"/>
+    <sequenceFlow id="to-fix" name="Yes" sourceRef="known" targetRef="send-fix"/>
+    <sequenceFlow id="to-investigate" name="No" sourceRef="known" targetRef="investigate"/>
+    <sequenceFlow id="fix-done" sourceRef="send-fix" targetRef="merge"/>
+    <sequenceFlow id="investigate-done" sourceRef="investigate" targetRef="merge"/>
+    <sequenceFlow id="to-answer" sourceRef="merge" targetRef="answer"/>
+    <sequenceFlow id="to-closed" sourceRef="answer" targetRef="closed"/>
+    <sequenceFlow id="to-escalated" sourceRef="late" targetRef="escalated"/>
+    <textAnnotation id="note">
+      <text>The known fixes are in the knowledge base</text>
+    </textAnnotation>
+    <association id="note-of" sourceRef="send-fix" targetRef="note"/>
+  </process>
+  <bpmndi:BPMNDiagram id="diagram" name="Support ticket">
+    <bpmndi:BPMNPlane id="plane" bpmnElement="support">
+      <bpmndi:BPMNShape id="customer-shape" bpmnElement="customer" isHorizontal="true">
+        <dc:Bounds x="40" y="40" width="840" height="60"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="desk-shape" bpmnElement="desk" isHorizontal="true">
+        <dc:Bounds x="40" y="160" width="840" height="350"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="received-shape" bpmnElement="received">
+        <dc:Bounds x="112" y="272" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="classify-shape" bpmnElement="classify">
+        <dc:Bounds x="190" y="250" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="known-shape" bpmnElement="known" isMarkerVisible="true">
+        <dc:Bounds x="340" y="265" width="50" height="50"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="send-fix-shape" bpmnElement="send-fix">
+        <dc:Bounds x="440" y="180" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="investigate-shape" bpmnElement="investigate">
+        <dc:Bounds x="440" y="340" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="late-shape" bpmnElement="late">
+        <dc:Bounds x="472" y="402" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="escalated-shape" bpmnElement="escalated">
+        <dc:Bounds x="590" y="452" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="merge-shape" bpmnElement="merge" isMarkerVisible="true">
+        <dc:Bounds x="590" y="265" width="50" height="50"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="answer-shape" bpmnElement="answer">
+        <dc:Bounds x="690" y="250" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="closed-shape" bpmnElement="closed">
+        <dc:Bounds x="822" y="272" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="note-shape" bpmnElement="note">
+        <dc:Bounds x="560" y="172" width="160" height="40"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="to-classify-line" bpmnElement="to-classify">
+        <di:waypoint x="148" y="290"/>
+        <di:waypoint x="190" y="290"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="to-known-line" bpmnElement="to-known">
+        <di:waypoint x="290" y="290"/>
+        <di:waypoint x="340" y="290"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="to-fix-line" bpmnElement="to-fix">
+        <di:waypoint x="365" y="265"/>
+        <di:waypoint x="365" y="220"/>
+        <di:waypoint x="440" y="220"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="to-investigate-line" bpmnElement="to-investigate">
+        <di:waypoint x="365" y="315"/>
+        <di:waypoint x="365" y="380"/>
+        <di:waypoint x="440" y="380"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="fix-done-line" bpmnElement="fix-done">
+        <di:waypoint x="540" y="220"/>
+        <di:waypoint x="615" y="220"/>
+        <di:waypoint x="615" y="265"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="investigate-done-line" bpmnElement="investigate-done">
+        <di:waypoint x="540" y="380"/>
+        <di:waypoint x="615" y="380"/>
+        <di:waypoint x="615" y="315"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="to-answer-line" bpmnElement="to-answer">
+        <di:waypoint x="640" y="290"/>
+        <di:waypoint x="690" y="290"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="to-closed-line" bpmnElement="to-closed">
+        <di:waypoint x="790" y="290"/>
+        <di:waypoint x="822" y="290"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="to-escalated-line" bpmnElement="to-escalated">
+        <di:waypoint x="490" y="438"/>
+        <di:waypoint x="490" y="470"/>
+        <di:waypoint x="590" y="470"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="note-of-line" bpmnElement="note-of">
+        <di:waypoint x="540" y="200"/>
+        <di:waypoint x="560" y="192"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="asks-line" bpmnElement="asks">
+        <di:waypoint x="130" y="100"/>
+        <di:waypoint x="130" y="272"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="answers-line" bpmnElement="answers">
+        <di:waypoint x="740" y="250"/>
+        <di:waypoint x="740" y="100"/>
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</definitions>`
+    },
+    {
+      id: 'bpmn-onboarding', tag: 'Sub-process', kind: 'bpmn', title: 'New Starter',
+      desc: 'A sub-process shown open, two ways that run at the same time between parallel gateways, a task done once for each team, a call to another process and a data object.',
+      code: `<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" id="new-starter" targetNamespace="https://example.org/onboarding">
+  <process id="onboarding" name="Onboard a new starter" isExecutable="false">
+    <startEvent id="hired" name="Offer accepted"/>
+    <userTask id="sign" name="Sign the contract">
+      <dataOutputAssociation id="sign-contract">
+        <targetRef>contract</targetRef>
+      </dataOutputAssociation>
+    </userTask>
+    <dataObjectReference id="contract" name="Contract" dataObjectRef="contract-data"/>
+    <dataObject id="contract-data"/>
+    <parallelGateway id="split"/>
+    <subProcess id="workplace" name="Set up the workplace">
+      <startEvent id="workplace-start"/>
+      <serviceTask id="laptop" name="Order a laptop"/>
+      <scriptTask id="accounts" name="Create the accounts"/>
+      <endEvent id="workplace-end"/>
+      <sequenceFlow id="to-laptop" sourceRef="workplace-start" targetRef="laptop"/>
+      <sequenceFlow id="to-accounts" sourceRef="laptop" targetRef="accounts"/>
+      <sequenceFlow id="to-workplace-end" sourceRef="accounts" targetRef="workplace-end"/>
+    </subProcess>
+    <userTask id="meet" name="Meet each team">
+      <multiInstanceLoopCharacteristics id="meet-each"/>
+    </userTask>
+    <parallelGateway id="join"/>
+    <callActivity id="first-week" name="Run the first-week plan"/>
+    <endEvent id="settled" name="Settled in"/>
+    <sequenceFlow id="to-sign" sourceRef="hired" targetRef="sign"/>
+    <sequenceFlow id="to-split" sourceRef="sign" targetRef="split"/>
+    <sequenceFlow id="to-workplace" sourceRef="split" targetRef="workplace"/>
+    <sequenceFlow id="to-meet" sourceRef="split" targetRef="meet"/>
+    <sequenceFlow id="workplace-done" sourceRef="workplace" targetRef="join"/>
+    <sequenceFlow id="meet-done" sourceRef="meet" targetRef="join"/>
+    <sequenceFlow id="to-first-week" sourceRef="join" targetRef="first-week"/>
+    <sequenceFlow id="to-settled" sourceRef="first-week" targetRef="settled"/>
+  </process>
+  <bpmndi:BPMNDiagram id="diagram" name="New starter">
+    <bpmndi:BPMNPlane id="plane" bpmnElement="onboarding">
+      <bpmndi:BPMNShape id="hired-shape" bpmnElement="hired">
+        <dc:Bounds x="62" y="182" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="sign-shape" bpmnElement="sign">
+        <dc:Bounds x="140" y="160" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="contract-shape" bpmnElement="contract">
+        <dc:Bounds x="172" y="50" width="36" height="50"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="split-shape" bpmnElement="split">
+        <dc:Bounds x="290" y="175" width="50" height="50"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="workplace-shape" bpmnElement="workplace" isExpanded="true">
+        <dc:Bounds x="390" y="50" width="390" height="180"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="workplace-start-shape" bpmnElement="workplace-start">
+        <dc:Bounds x="412" y="132" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="laptop-shape" bpmnElement="laptop">
+        <dc:Bounds x="480" y="110" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="accounts-shape" bpmnElement="accounts">
+        <dc:Bounds x="610" y="110" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="workplace-end-shape" bpmnElement="workplace-end">
+        <dc:Bounds x="732" y="132" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="meet-shape" bpmnElement="meet">
+        <dc:Bounds x="540" y="290" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="join-shape" bpmnElement="join">
+        <dc:Bounds x="830" y="175" width="50" height="50"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="first-week-shape" bpmnElement="first-week">
+        <dc:Bounds x="920" y="160" width="110" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="settled-shape" bpmnElement="settled">
+        <dc:Bounds x="1072" y="182" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="to-sign-line" bpmnElement="to-sign">
+        <di:waypoint x="98" y="200"/>
+        <di:waypoint x="140" y="200"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="sign-contract-line" bpmnElement="sign-contract">
+        <di:waypoint x="190" y="160"/>
+        <di:waypoint x="190" y="100"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="to-split-line" bpmnElement="to-split">
+        <di:waypoint x="240" y="200"/>
+        <di:waypoint x="290" y="200"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="to-workplace-line" bpmnElement="to-workplace">
+        <di:waypoint x="315" y="175"/>
+        <di:waypoint x="315" y="140"/>
+        <di:waypoint x="390" y="140"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="to-meet-line" bpmnElement="to-meet">
+        <di:waypoint x="315" y="225"/>
+        <di:waypoint x="315" y="330"/>
+        <di:waypoint x="540" y="330"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="to-laptop-line" bpmnElement="to-laptop">
+        <di:waypoint x="448" y="150"/>
+        <di:waypoint x="480" y="150"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="to-accounts-line" bpmnElement="to-accounts">
+        <di:waypoint x="580" y="150"/>
+        <di:waypoint x="610" y="150"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="to-workplace-end-line" bpmnElement="to-workplace-end">
+        <di:waypoint x="710" y="150"/>
+        <di:waypoint x="732" y="150"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="workplace-done-line" bpmnElement="workplace-done">
+        <di:waypoint x="780" y="140"/>
+        <di:waypoint x="855" y="140"/>
+        <di:waypoint x="855" y="175"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="meet-done-line" bpmnElement="meet-done">
+        <di:waypoint x="640" y="330"/>
+        <di:waypoint x="855" y="330"/>
+        <di:waypoint x="855" y="225"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="to-first-week-line" bpmnElement="to-first-week">
+        <di:waypoint x="880" y="200"/>
+        <di:waypoint x="920" y="200"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="to-settled-line" bpmnElement="to-settled">
+        <di:waypoint x="1030" y="200"/>
+        <di:waypoint x="1072" y="200"/>
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</definitions>`
     }
   ];
 
@@ -2378,8 +3011,10 @@ title An Order
     { kind: 'mermaid', label: 'Mermaid' },
     { kind: 'plantuml', label: 'PlantUML' },
     { kind: 'dot', label: 'Graphviz' },
+    { kind: 'd2', label: 'D2' },
     { kind: 'archimate', label: 'ArchiMate' },
     { kind: 'uml', label: 'UML' },
+    { kind: 'bpmn', label: 'BPMN' },
     { kind: 'drawio', label: 'draw.io' }
   ].map((g) => ({ ...g, list: TEMPLATES.filter((t) => (t.kind || 'mermaid') === g.kind) }));
 
@@ -2442,16 +3077,36 @@ title An Order
   // is drawn. It lays diagrams out by itself (the package's Graphviz is not in allograph).
   const PLANTUML_ENGINE = '../third-party/plantuml/1.2026.10/plantuml.js';
   const PLANTUML_VERSION = /plantuml\/([^/]+)\//.exec(PLANTUML_ENGINE)[1];
-  // What the engine would fetch from beside its page when a diagram names a theme or an icon:
-  // scripts by these names, which the page holds instead.
+  // What the engine would fetch from beside its page when a diagram names a theme or an icon,
+  // or includes a part of PlantUML's standard library: scripts by these names, which the page
+  // holds instead. Of the standard library it holds the two that are here. All of it is ten
+  // times the size of allograph, most of that icons, which other parts of it need as well.
   const PLANTUML_EXTRAS = {
     'themes.js': '../third-party/plantuml/1.2026.10/themes.js',
-    'openiconic.js': '../third-party/plantuml/1.2026.10/openiconic.js'
+    'openiconic.js': '../third-party/plantuml/1.2026.10/openiconic.js',
+    'c4.min.js': '../third-party/plantuml/1.2026.10/stdlib/c4.min.js',
+    'archimate.min.js': '../third-party/plantuml/1.2026.10/stdlib/archimate.min.js'
   };
   // Graphviz, as Viz.js: one script with Graphviz inside. It draws graphs written in DOT, and
   // PlantUML asks it to lay out its class, component and state diagrams.
   const GRAPHVIZ_FILE = '../third-party/viz/3.32.0/viz-global.js';
   // Graphviz's ways of laying a graph out. A graph that names its own (layout=…) keeps it.
+  // D2's own engine, as D2.js: a module with D2 inside it as WebAssembly, which it runs in a
+  // worker of its own.
+  const D2_ENGINE = '../third-party/d2/0.4.0/index.js';
+  // The script of that worker, by itself. The module would start its worker from a copy that it
+  // holds, as a module from a blob, which a page opened from disk may not do: so the page hands
+  // it this one, as a data: address, which such a page may start a worker from.
+  const D2_WORKER = '../third-party/d2/0.4.0/worker.js';
+  // D2's ways of laying a diagram out. A diagram that names its own in its d2-config keeps it.
+  const D2_LAYOUTS = [
+    { value: 'dagre', label: 'Dagre', note: 'layers' },
+    { value: 'elk', label: 'ELK', note: 'layers, straighter lines' },
+    { value: 'tala', label: 'TALA', note: 'made for architecture diagrams' }
+  ];
+  // The themes of D2 that the editor's light and dark draw with, by D2's numbers for them, and
+  // the colour of the page that each paints behind a diagram.
+  const D2_THEMES = { light: { id: 0, page: '#FFFFFF' }, dark: { id: 200, page: '#1E1E2E' } };
   const GRAPHVIZ_ENGINES = [
     { value: 'dot', label: 'Dot', note: 'layers' },
     { value: 'neato', label: 'Neato', note: 'springs' },
@@ -2514,6 +3169,8 @@ title An Order
     get theme() { return this.themes[this.uiTheme]; },
     engine: 'layered',          // how Mermaid lays a diagram out
     graphvizEngine: 'dot',      // how Graphviz lays out a graph that doesn't say
+    d2Layout: 'dagre',          // how D2 lays out a diagram that doesn't say
+    d2Sketch: false,            // whether D2 draws as if by hand, where the diagram doesn't say
     grid: 'dots',
     layout: 'split',
     split: DEFAULT_SPLIT,
@@ -2528,9 +3185,12 @@ title An Order
 
   const appEl = $('app');
   const code = $('code');
+  docName = () => state.fileName;
   const docIsDrawio = () => kindOf(code.value) === 'drawio';
+  const docIsD2 = () => kindOf(code.value) === 'd2';
   const docIsArchimate = () => kindOf(code.value) === 'archimate';
   const docIsUml = () => kindOf(code.value) === 'uml';
+  const docIsBpmn = () => kindOf(code.value) === 'bpmn';
   const docHasPages = () => hasPages(kindOf(code.value));
   const docIsMermaid = () => kindOf(code.value) === 'mermaid';
   const oneOf = (list, value, fallback) => (list.some((o) => o.value === value) ? value : fallback);
@@ -2562,6 +3222,8 @@ title An Order
     const savedLayout = s.mermaidLayout !== undefined ? s.mermaidLayout : from12 ? s.layoutEngine : s.layoutEngineV13;
     state.engine = oneOf(MERMAID_LAYOUTS, savedLayout, state.engine);
     state.graphvizEngine = oneOf(GRAPHVIZ_ENGINES, s.graphvizEngine, state.graphvizEngine);
+    state.d2Layout = oneOf(D2_LAYOUTS, s.d2Layout, state.d2Layout);
+    state.d2Sketch = s.d2Sketch === true;
     state.grid = oneOf(GRIDS, s.pattern, state.grid);
     state.layout = oneOf(LAYOUTS, s.layoutMode, state.layout);
     if (Number.isFinite(s.splitPercent)) state.split = clamp(s.splitPercent, 15, 85);
@@ -2590,6 +3252,8 @@ title An Order
         mermaidLayout: state.engine,
         mermaidVersion: MERMAID_MAJOR,
         graphvizEngine: state.graphvizEngine,
+        d2Layout: state.d2Layout,
+        d2Sketch: state.d2Sketch,
         pattern: state.grid,
         layoutMode: state.layout,
         splitPercent: state.split,
@@ -3348,10 +4012,57 @@ title An Order
     return out;
   }
 
+  // D2: its comments, strings and arrows, the keys that a colon follows, and D2's own words
+  // among those keys.
+  const D2 = 12;        // a line of D2
+  const D2_TEXT = 13;   // one inside a block of text that runs over lines: |md ... |
+  const D2_WORDS = new Set(('shape label icon style near direction link tooltip width height top left class classes vars constraint grid-rows grid-columns grid-gap '
+    + 'vertical-gap horizontal-gap layers scenarios steps source-arrowhead target-arrowhead opacity fill stroke stroke-width stroke-dash border-radius shadow multiple '
+    + 'double-border font font-size font-color bold italic underline text-transform animated filled fill-pattern d2-config layout-engine theme-id dark-theme-id sketch '
+    + 'pad center').split(' '));
+  const RE_D2_WORD = /[A-Za-z_\u0080-\uffff][\w\u0080-\uffff]*(?:-[A-Za-z_\u0080-\uffff][\w\u0080-\uffff]*)*/y;
+  const RE_D2_ARROW = /<->|->|<-|--/y;
+  const RE_STR_SINGLE = /'(?:[^'\\\n]|\\.)*'?/y;
+  function highlightD2(text, kind) {
+    if (kind === D2_TEXT) return tk('str', text);
+    let out = '';
+    let plain = '';
+    let i = 0;
+    const n = text.length;
+    const flush = () => { if (plain) { out += esc(plain); plain = ''; } };
+    const emit = (cls, t) => { flush(); out += tk(cls, t); i += t.length; };
+    const take = (re) => { re.lastIndex = i; const m = re.exec(text); return m && m[0] ? m[0] : null; };
+    while (i < n) {
+      const ch = text[i];
+      let t;
+      if (ch === '"' && (t = take(RE_STR))) { emit('str', t); continue; }
+      if (ch === "'" && (t = take(RE_STR_SINGLE))) { emit('str', t); continue; }
+      // A comment starts a line, or follows a space, and runs to the end of the line.
+      if (ch === '#' && (!i || /\s/.test(text[i - 1]))) { emit('comment', text.slice(i)); continue; }
+      // A bar opens a block of text, which is the rest of the line and may be more lines.
+      if (ch === '|') { emit('str', text.slice(i)); continue; }
+      if ((ch === '-' || ch === '<') && (t = take(RE_D2_ARROW))) { emit('arrow', t); continue; }
+      if (/[A-Za-z_\u0080-\uffff]/.test(ch)) {
+        t = take(RE_D2_WORD);
+        const keyed = /^\s*[:.]/.test(text.slice(i + t.length));
+        if (keyed && D2_WORDS.has(t)) emit('kw', t);
+        else if (/^\s*:/.test(text.slice(i + t.length))) emit('meta', t);
+        else { plain += t; i += t.length; }
+        continue;
+      }
+      if ((ch >= '0' && ch <= '9') && !/[\w-]/.test(text[i - 1] || '')) { emit('num', /^\d+\.?\d*/.exec(text.slice(i))[0]); continue; }
+      if ('{}[];:'.includes(ch)) { emit('punc', ch); continue; }
+      plain += ch; i++;
+    }
+    flush();
+    return out;
+  }
+
   // kind: 0 = body line, 1 = YAML front matter, 2 = diagram declaration line, 3 to 7 = XML,
-  // 8 and 9 = PlantUML, 10 and 11 = DOT
+  // 8 and 9 = PlantUML, 10 and 11 = DOT, 12 and 13 = D2
   function highlight(text, kind) {
     if (!text) return '';
+    if (kind >= D2) return highlightD2(text, kind);
     if (kind >= DOT) return highlightDot(text, kind);
     if (kind >= PUML) return highlightPlantuml(text, kind);
     if (kind >= XML_TEXT) {
@@ -3456,6 +4167,18 @@ title An Order
         kinds[i] = inside ? DOT_COMMENT : DOT;
         if (inside) inside = !lines[i].includes('*/');
         else inside = lines[i].includes('/*') && !lines[i].includes('*/', lines[i].indexOf('/*') + 2);
+      }
+      return kinds;
+    }
+    if (first && isD2(src)) {
+      // A block of text opens with a bar at the end of a line, after any name for what it is
+      // written in, and ends on a line that starts with a bar.
+      let inside = false;
+      for (; i < lines.length; i++) {
+        const closes = inside && /^\s*\|/.test(lines[i]);
+        kinds[i] = inside && !closes ? D2_TEXT : D2;
+        if (closes) inside = false;
+        else if (!inside) inside = /:\s*\|+`*[A-Za-z]*\s*$/.test(lines[i]);
       }
       return kinds;
     }
@@ -3647,8 +4370,8 @@ title An Order
       if (!filled.length) return;
       // Mermaid comments start with %%; in a draw.io file each line becomes an XML comment.
       const xml = isDrawio(v);
-      // PlantUML's comments start with an apostrophe, and DOT's with two slashes.
-      const mark = isPlantuml(v) ? "'" : isDot(v) ? '//' : null;
+      // PlantUML's comments start with an apostrophe, DOT's with two slashes and D2's with a hash.
+      const mark = isPlantuml(v) ? "'" : isDot(v) ? '//' : kindOf(v) === 'd2' ? '#' : null;
       if (mark) {
         const on = new RegExp(`^(\\s*)${mark}\\s?`);
         const off = filled.every((l) => on.test(l));
@@ -3728,7 +4451,7 @@ title An Order
     const mod = isMac ? e.metaKey : e.ctrlKey;
     // Mermaid is indented by four spaces. A draw.io file by two, as draw.io writes it, and so are PlantUML and DOT.
     const xml = isDrawio(v);
-    const tab = xml || isPlantuml(v) || isDot(v) ? 2 : TAB;
+    const tab = xml || isPlantuml(v) || isDot(v) || kindOf(v) === 'd2' ? 2 : TAB;
     const unit = ' '.repeat(tab);
 
     if (e.key === 'Tab' && !mod && !e.altKey) {
@@ -3958,7 +4681,7 @@ title An Order
   let mermaid = null;
   let hasMermaid = false;
   let mermaidLabel = '';        // the Mermaid version, for the status bar
-  let docKind = 'mermaid';      // what the last render took the document for: 'mermaid', 'drawio', 'plantuml', 'dot', 'archimate' or 'uml'
+  let docKind = 'mermaid';      // what the last render took the document for: 'mermaid', 'drawio', 'plantuml', 'dot', 'd2', 'archimate', 'uml' or 'bpmn'
   // What the draw.io viewer said about the file when it last drew it, and the layers switched since.
   const drawio = {
     version: '',
@@ -4116,7 +4839,7 @@ title An Order
     emptyMsg.hidden = false;
     errorMsg.hidden = true;
     problemEl.hidden = true;
-    setChip(note ? (docKind === 'archimate' ? 'ArchiMate' : docKind === 'uml' ? 'UML' : 'draw.io') : 'Empty', note ? docKind : 'none');
+    setChip(note ? KIND_CHIPS[docKind] || 'draw.io' : 'Empty', note ? docKind : 'none');
     placePick();
     setLive('idle', note ? 'Empty page' : 'Waiting for input');
     $('st-dims').textContent = '';
@@ -4231,10 +4954,11 @@ title An Order
 
   function updateEngineLabel() {
     $('st-engine').textContent = docKind === 'drawio' ? (drawio.version ? 'draw.io ' + drawio.version : '')
-      : docKind === 'archimate' ? (drawio.version ? 'ArchiMate · draw.io ' + drawio.version : '')
+      : docKind === 'archimate' || docKind === 'bpmn' ? (drawio.version ? `${KIND_CHIPS[docKind]} · draw.io ${drawio.version}` : '')
       : docKind === 'uml' ? (plantumlReady ? 'UML · PlantUML ' + PLANTUML_VERSION : '')
       : docKind === 'plantuml' ? (plantumlReady ? 'PlantUML ' + PLANTUML_VERSION : '')
       : docKind === 'dot' ? (graphvizVersion ? 'Graphviz ' + graphvizVersion : '')
+      : docKind === 'd2' ? (d2Version ? 'D2 ' + d2Version : '')
       : mermaidLabel;
   }
 
@@ -4253,10 +4977,12 @@ title An Order
     }
     applyCanvasLook();
     if (kind === 'drawio') { await renderDrawio(seq, src); return; }
-    if (kind === 'archimate') { await renderArchimate(seq, src); return; }
+    if (kind === 'archimate') { await renderConverted(seq, src, archimateAsDrawio); return; }
+    if (kind === 'bpmn') { await renderConverted(seq, src, bpmnAsDrawio); return; }
     if (kind === 'uml') { await renderUml(seq, src); return; }
     if (kind === 'plantuml') { await renderPlantuml(seq, src); return; }
     if (kind === 'dot') { await renderDot(seq, src); return; }
+    if (kind === 'd2') { await renderD2(seq, src); return; }
     if (!hasMermaid) {
       if (mermaidFailure) showEngineMissing('Mermaid', MERMAID_FILE, mermaidFailure);
       return;
@@ -4306,16 +5032,22 @@ title An Order
     const where = /<text\b[^>]*>\[From [^<]*\(line (\d+)\) ?\]<\/text>/.exec(markup);
     if (!where || !/<text\b[^>]*>PlantUML version /.test(markup)) return null;
     const said = [...markup.matchAll(/<text\b[^>]*\bfill="#FF0000"[^>]*>([^<]*)<\/text>/g)].map((m) => plainLabel(m[1])).filter(Boolean);
-    return { line: Number(where[1]), message: said.join('\n') || 'PlantUML could not draw this diagram.' };
+    const message = said.join('\n') || 'PlantUML could not draw this diagram.';
+    // Of an include from its standard library that the page doesn't hold, PlantUML says only
+    // that it cannot be included.
+    const lacking = /cannot include <[^>]+>/.test(message);
+    return { line: Number(where[1]), message: lacking ? `${message}\nOf PlantUML’s standard library, allograph has C4 and archimate, and no other part.` : message };
   }
 
-  // The drawing that PlantUML or Graphviz made, as an element. The words in it are the file's, so
-  // nothing in it may run, and a link in it opens a tab of its own instead of replacing the editor.
-  function engineSvg(markup, who) {
+  // The drawing that PlantUML, Graphviz or D2 made, as an element. The words in it are the
+  // file's, so nothing in it may run, and a link in it opens a tab of its own instead of
+  // replacing the editor. D2 sets some of its text as HTML inside the drawing (`html`): that
+  // stays, without what in HTML can run, load a page or send a form.
+  function engineSvg(markup, who, html) {
     const doc = new DOMParser().parseFromString(markup, 'image/svg+xml');
     const svg = doc.documentElement;
     if (!svg || svg.localName !== 'svg' || doc.getElementsByTagName('parsererror').length) throw new Error(`${who}’s drawing could not be read.`);
-    for (const el of svg.querySelectorAll('script, foreignObject')) el.remove();
+    for (const el of svg.querySelectorAll(html ? 'script, iframe, frame, object, embed, link, meta, base, form, input, button, textarea, select, audio, video' : 'script, foreignObject')) el.remove();
     for (const el of svg.querySelectorAll('*')) {
       for (const attr of Array.from(el.attributes)) {
         if (/^on/i.test(attr.name)) el.removeAttribute(attr.name);
@@ -4585,6 +5317,116 @@ title An Order
     }
     outEl.replaceChildren(made.svg);
     presentDiagram('Graphviz', elapsed, made.warnings, 'Graphviz');
+  }
+
+  /* ============================================================
+     D2 — source drawn by D2's own engine
+     ============================================================ */
+  let d2Version = '';                // D2's version, once it has loaded
+  let d2Turn = Promise.resolve();    // the engine draws one diagram at a time
+
+  // What a diagram settles for itself, in the d2-config of its vars: its layout, its theme and
+  // whether it is drawn as a sketch. The editor's choices are for what a diagram leaves open.
+  const d2Own = (src) => ({
+    layout: (/\blayout-engine\s*:\s*["']?([\w-]+)/.exec(src) || [])[1] || null,
+    theme: /\btheme-id\s*:\s*["']?\d/.test(src),
+    sketch: /\bsketch\s*:\s*["']?(?:true|false)\b/.test(src)
+  });
+  // The layout a diagram is drawn with: its own, if it names one, or else the one chosen here.
+  const d2LayoutShown = (src) => {
+    const own = d2Own(src).layout;
+    return own ? chosen(D2_LAYOUTS, own.toLowerCase()) || own : chosen(D2_LAYOUTS, state.d2Layout);
+  };
+
+  // D2 says what is wrong as a list: [{ errmsg: "index:3:1: connection missing destination" }].
+  function d2Problem(err) {
+    const raw = String((err && err.message) || err);
+    let list = null;
+    try { list = JSON.parse(raw); } catch (_) { /* some other failure, in words */ }
+    const said = Array.isArray(list) ? list.map((e) => /^[^:]*:(\d+):\d+: ([\s\S]*)$/.exec(String((e && e.errmsg) || ''))).filter(Boolean) : [];
+    if (!said.length) return { title: 'Can’t draw this diagram', line: null, detail: raw, summary: raw.split('\n')[0].slice(0, 220) };
+    const line = Number(said[0][1]);
+    return {
+      title: 'D2 error', line,
+      detail: said.map((m) => `${m[2]}\n(line ${m[1]})`).join('\n\n'),
+      summary: `${said[0][2].split('\n')[0].slice(0, 200)}. Line ${line} is where D2 stopped.`
+    };
+  }
+
+  // The drawing as an element. D2 paints the page of its theme behind a diagram: where the
+  // theme is the editor's choice (`page` is that page's colour), the page goes, and the diagram
+  // sits on the canvas as the others do. A diagram that picks its own theme keeps its page.
+  function d2Svg(markup, page) {
+    const svg = engineSvg(markup, 'D2', true);
+    const inner = Array.from(svg.children).find((el) => el.localName === 'svg') || svg;
+    const first = inner.firstElementChild;
+    if (page && first && first.localName === 'rect' && (first.getAttribute('fill') || '').toUpperCase() === page
+      && /\bfill-N7\b/.test(first.getAttribute('class') || '')) first.remove();
+    return svg;
+  }
+
+  // Draws D2 source and resolves with { svg } or { problem }, in its turn. `stale` says that
+  // nobody is waiting for it any more, which is asked when its turn comes.
+  function drawD2(d2, src, dark, stale) {
+    const mine = d2Turn.then(async () => {
+      if (stale && stale()) throw CANCELLED;
+      const own = d2Own(src);
+      const theme = dark ? D2_THEMES.dark : D2_THEMES.light;
+      const options = { noXMLTag: true, pad: 16 };
+      if (!own.layout) options.layout = state.d2Layout;
+      if (!own.theme) options.themeID = theme.id;
+      if (!own.sketch && state.d2Sketch) options.sketch = true;
+      try {
+        return { svg: d2Svg(await d2.renderSVG(src, options), own.theme ? null : theme.page) };
+      } catch (err) {
+        return { problem: d2Problem(err) };
+      }
+    });
+    d2Turn = mine.catch(() => {});
+    return mine;
+  }
+
+  async function renderD2(seq, src) {
+    if (!src.trim()) { showEmpty(); return; }
+    setLive('busy', d2Version ? 'Rendering…' : 'Loading D2…');
+    setBusy(true);
+    let d2;
+    try {
+      d2 = await loadD2();
+    } catch (err) {
+      if (seq === renderSeq) showEngineMissing('D2', D2_ENGINE, err);
+      return;
+    }
+    if (seq !== renderSeq) return;
+    updateEngineLabel();
+    const t0 = performance.now();
+    let made;
+    try {
+      made = await drawD2(d2, src, state.uiTheme === 'dark', () => seq !== renderSeq);
+    } catch (err) {
+      if (err === CANCELLED) return;
+      made = { problem: { title: 'Can’t draw this diagram', line: null, detail: String((err && err.message) || err), summary: String((err && err.message) || err).slice(0, 220) } };
+    }
+    const elapsed = performance.now() - t0;
+    if (seq !== renderSeq) return;
+    setBusy(false);
+    lastRenderMs = elapsed;
+    if (made.problem) {
+      showProblem(made.problem);
+      setChip('D2', 'd2');
+      return;
+    }
+    outEl.replaceChildren(made.svg);
+    presentDiagram('D2', elapsed, null);
+  }
+
+  function setD2Layout(v) {
+    state.d2Layout = v;
+    restyleDiagram();
+  }
+  function toggleD2Sketch() {
+    state.d2Sketch = !state.d2Sketch;
+    restyleDiagram();
   }
 
   /* ============================================================
@@ -5113,7 +5955,10 @@ title An Order
     return out.join('\n');
   }
 
-  async function renderArchimate(seq, src) {
+  // Draws a file that draw.io's viewer draws once it is written out as a draw.io file: an
+  // ArchiMate model, or a BPMN file. `asDrawio` writes it out.
+  async function renderConverted(seq, src, asDrawio) {
+    const chip = KIND_CHIPS[docKind];
     setLive('busy', drawio.version ? 'Rendering…' : 'Loading draw.io…');
     setBusy(true);
     try {
@@ -5128,7 +5973,7 @@ title An Order
     let failure = null;
     const t0 = performance.now();
     try {
-      drawn = drawDrawio(archimateAsDrawio(src), state.drawioPage, state.uiTheme, null, true);
+      drawn = drawDrawio(asDrawio(src), state.drawioPage, state.uiTheme, null, true);
     } catch (err) {
       failure = err;
     }
@@ -5139,7 +5984,7 @@ title An Order
     drawio.layers = [];   // a view has no layers
     if (failure) {
       showProblem(describeDrawioError(failure));
-      setChip(failure.xml ? 'XML' : 'ArchiMate', 'archimate');
+      setChip(failure.xml ? 'XML' : chip, docKind);
       syncDrawioControls();
       return;
     }
@@ -5150,19 +5995,21 @@ title An Order
     syncDrawioControls();
     if (drawn.empty) {
       const page = drawn.pages[drawn.page];
-      showEmpty(`${page ? `“${page.name}”` : 'This view'} has nothing in it yet.`);
+      showEmpty(`${page ? `“${page.name}”` : 'This page'} has nothing in it yet.`);
       return;
     }
     outEl.replaceChildren(drawn.svg);
-    presentDiagram('ArchiMate', elapsed, null);
+    presentDiagram(chip, elapsed, null);
   }
 
-  // Opens the views of the model as the pages of a draw.io file, which draw.io can then edit.
-  async function archimateToDrawio() {
-    if (!docIsArchimate()) { toast('This works on an ArchiMate model', 'info'); return; }
+  // Opens the views of an ArchiMate model, or the diagrams of a BPMN file, as the pages of a
+  // draw.io file, which draw.io can then edit.
+  async function modelToDrawio() {
+    const kind = kindOf(code.value);
+    if (kind !== 'archimate' && kind !== 'bpmn') { toast('This works on an ArchiMate model or a BPMN file', 'info'); return; }
     let xml;
     try {
-      xml = archimateAsDrawio(code.value);
+      xml = kind === 'bpmn' ? bpmnAsDrawio(code.value) : archimateAsDrawio(code.value);
     } catch (err) {
       toast(describeDrawioError(err).summary, 'error');
       return;
@@ -5170,7 +6017,7 @@ title An Order
     if (!(await confirmDiscard('Converting to draw.io'))) return;
     const pages = (xml.match(/<diagram\b/g) || []).length;
     loadDocument(xml, baseName(state.fileName) + '.drawio', null, false);
-    toast(`Converted ${pages} view${pages === 1 ? '' : 's'} to draw.io`);
+    toast(`Converted ${pages} ${kind === 'bpmn' ? 'diagram' : 'view'}${pages === 1 ? '' : 's'} to draw.io`);
   }
 
   /* ============================================================
@@ -6037,6 +6884,246 @@ title An Order
     toast(`Converted “${page.name}” to PlantUML`);
   }
 
+  /* ============================================================
+     BPMN — process diagrams in the OMG's XML, drawn with draw.io's BPMN shapes
+     ============================================================ */
+  // A BPMN file holds a model of processes and then the diagrams of it: where each shape is,
+  // and the points of each line. Like ArchiMate, BPMN has no engine of its own to draw it, so
+  // each diagram is written out as a draw.io page of draw.io's BPMN shapes, each where the file
+  // puts it, and draw.io's viewer draws that.
+  const BPMN_ACTIVITIES = new Set(['task', 'userTask', 'serviceTask', 'scriptTask', 'manualTask', 'businessRuleTask', 'sendTask', 'receiveTask',
+    'subProcess', 'adHocSubProcess', 'transaction', 'callActivity']);
+  const BPMN_TASK_MARKS = { userTask: 'user', serviceTask: 'service', scriptTask: 'script', manualTask: 'manual', businessRuleTask: 'businessRule', sendTask: 'send', receiveTask: 'receive' };
+  // The ring of an event says where in a process it is, and the picture in it what it is about.
+  const BPMN_EVENT_RINGS = { startEvent: 'standard', endEvent: 'end', intermediateCatchEvent: 'catching', intermediateThrowEvent: 'throwing', boundaryEvent: 'boundInt' };
+  const BPMN_EVENT_SYMBOLS = {
+    message: 'message', timer: 'timer', escalation: 'escalation', conditional: 'conditional', link: 'link', error: 'error', cancel: 'cancel',
+    compensate: 'compensation', signal: 'signal', terminate: 'terminate'
+  };
+  const BPMN_LABEL_BELOW = 'verticalLabelPosition=bottom;verticalAlign=top;align=center;';
+
+  // How a thing of the model is drawn: the style of its shape in draw.io's BPMN library.
+  function bpmnShape(el, di, byId) {
+    const type = el.localName;
+    const yes = (node, name) => node.getAttribute(name) === 'true';
+    if (type === 'participant' || type === 'lane') {
+      // A participant whose process is not shown is a closed box with its name in the middle.
+      if (type === 'participant' && !el.getAttribute('processRef')) return 'rounded=0;whiteSpace=wrap;html=1;';
+      return `swimlane;html=1;whiteSpace=wrap;collapsible=0;startSize=30;fontStyle=0;horizontal=${di.getAttribute('isHorizontal') === 'false' ? 1 : 0};`;
+    }
+    if (BPMN_EVENT_RINGS[type]) {
+      const about = Array.from(el.children).map((kid) => {
+        const named = kid.localName === 'eventDefinitionRef' ? byId.get(kid.textContent.trim()) : kid;
+        return named ? (/^(\w+)EventDefinition$/.exec(named.localName) || [])[1] : null;
+      }).filter(Boolean);
+      const symbol = about.length > 1 ? (yes(el, 'parallelMultiple') ? 'parallelMultiple' : 'multiple') : BPMN_EVENT_SYMBOLS[about[0]] || 'general';
+      // A dashed ring is an event that leaves what it interrupts running.
+      const ring = type === 'boundaryEvent' && el.getAttribute('cancelActivity') === 'false' ? 'boundNonint'
+        : type === 'startEvent' && el.getAttribute('isInterrupting') === 'false' ? 'eventNonint' : BPMN_EVENT_RINGS[type];
+      return `shape=mxgraph.bpmn.event;html=1;${BPMN_LABEL_BELOW}perimeter=ellipsePerimeter;outlineConnect=0;aspect=fixed;outline=${ring};symbol=${symbol};`;
+    }
+    if (type.endsWith('Gateway')) {
+      // An exclusive gateway has its cross only where the diagram asks for it.
+      const look = type === 'parallelGateway' ? 'gwType=parallel;'
+        : type === 'inclusiveGateway' ? 'gwType=event;outline=end;symbol=general;'
+        : type === 'complexGateway' ? 'gwType=complex;'
+        : type === 'eventBasedGateway' ? `gwType=event;outline=${yes(el, 'instantiate') ? 'standard' : 'catching'};symbol=${el.getAttribute('eventGatewayType') === 'Parallel' ? 'parallelMultiple' : 'multiple'};`
+        : di.getAttribute('isMarkerVisible') === 'true' ? 'gwType=exclusive;' : 'gwType=event;outline=none;symbol=none;';
+      return `shape=mxgraph.bpmn.gateway2;html=1;${BPMN_LABEL_BELOW}perimeter=rhombusPerimeter;outlineConnect=0;${look}`;
+    }
+    if (BPMN_ACTIVITIES.has(type)) {
+      const sub = type === 'subProcess' || type === 'adHocSubProcess' || type === 'transaction';
+      // A sub-process is closed unless the diagram shows it open, and so is the process that a
+      // call activity calls: a call to a single task has nothing to open or close.
+      const open = (sub || type === 'callActivity') && yes(di, 'isExpanded');
+      const closed = sub ? !open : type === 'callActivity' && di.getAttribute('isExpanded') === 'false';
+      const loop = Array.from(el.children).find((kid) => kid.localName.endsWith('LoopCharacteristics'));
+      // The marks along the bottom of a task: that it is closed, and how it repeats.
+      const marks = [
+        closed ? 'isLoopSub=1;' : '',
+        loop && loop.localName === 'standardLoopCharacteristics' ? 'isLoopStandard=1;' : '',
+        loop && loop.localName === 'multiInstanceLoopCharacteristics' ? (yes(loop, 'isSequential') ? 'isLoopMultiSeq=1;' : 'isLoopMultiParallel=1;') : '',
+        yes(el, 'isForCompensation') ? 'isLoopComp=1;' : '',
+        type === 'adHocSubProcess' ? 'isAdHoc=1;' : ''
+      ].join('');
+      const frame = type === 'transaction' ? 'transaction' : type === 'callActivity' ? 'call' : yes(el, 'triggeredByEvent') ? 'subprocess' : 'task';
+      return `shape=mxgraph.bpmn.task;html=1;whiteSpace=wrap;rectStyle=rounded;size=10;bpmnShapeType=${frame};taskMarker=${BPMN_TASK_MARKS[type] || 'abstract'};${marks}`
+        + (open ? 'verticalAlign=top;align=left;spacingLeft=8;spacingTop=2;' : '');
+    }
+    if (type === 'dataObjectReference' || type === 'dataObject' || type === 'dataInput' || type === 'dataOutput') {
+      const data = type === 'dataObjectReference' ? byId.get(el.getAttribute('dataObjectRef')) : el;
+      const way = type === 'dataInput' ? 'input' : type === 'dataOutput' ? 'output' : 'none';
+      return `shape=mxgraph.bpmn.data;html=1;${BPMN_LABEL_BELOW}labelPosition=center;size=15;bpmnTransferType=${way};${data && yes(data, 'isCollection') ? 'isCollection=1;' : ''}`;
+    }
+    if (type === 'dataStoreReference' || type === 'dataStore') return `shape=datastore;html=1;${BPMN_LABEL_BELOW}labelPosition=center;`;
+    if (type === 'textAnnotation') return 'shape=partialRectangle;html=1;whiteSpace=wrap;right=0;fillColor=none;align=left;spacingLeft=6;';
+    if (type === 'group') return 'rounded=1;arcSize=6;html=1;dashed=1;dashPattern=8 3 1 3;fillColor=none;verticalAlign=top;';
+    // A kind of thing that this doesn't know is a box with its name, so that nothing goes missing.
+    return 'rounded=1;whiteSpace=wrap;html=1;';
+  }
+
+  // The words on a shape or a line.
+  function bpmnLabel(el, byId) {
+    const type = el.localName;
+    if (type === 'textAnnotation') return firstText(el, 'text');
+    if (type === 'group') return (byId.get(el.getAttribute('categoryValueRef')) || el).getAttribute('value') || '';
+    const named = el.getAttribute('name');
+    if (type === 'participant') return named || (byId.get(el.getAttribute('processRef')) || el).getAttribute('name') || '';
+    if (type === 'dataObjectReference' || type === 'dataStoreReference') {
+      const of = byId.get(el.getAttribute(type === 'dataObjectReference' ? 'dataObjectRef' : 'dataStoreRef'));
+      const state = kidsNamed(el, 'dataState')[0];
+      return (named || (of ? of.getAttribute('name') : '') || '') + (state && state.getAttribute('name') ? `\n[${state.getAttribute('name')}]` : '');
+    }
+    return named || '';
+  }
+
+  // How a line is drawn: the flow of a process, a message between two participants, or the
+  // dotted line to a note or to a piece of data.
+  function bpmnLine(el, from) {
+    const type = el.localName;
+    if (type === 'sequenceFlow') {
+      // The way taken when no other is has a stroke across its start; a way taken on a
+      // condition, where it leaves a task and not a gateway, starts with a diamond.
+      const start = from && from.getAttribute('default') === el.getAttribute('id') ? 'startArrow=dash;startFill=0;'
+        : from && BPMN_ACTIVITIES.has(from.localName) && kidsNamed(el, 'conditionExpression').length ? 'startArrow=diamondThin;startFill=0;startSize=12;' : '';
+      return 'endArrow=block;endFill=1;' + start;
+    }
+    if (type === 'messageFlow') return 'dashed=1;dashPattern=8 4;endArrow=block;endFill=0;startArrow=oval;startFill=0;';
+    if (type === 'dataInputAssociation' || type === 'dataOutputAssociation') return 'dashed=1;dashPattern=1 3;endArrow=open;';
+    const way = el.getAttribute('associationDirection');
+    return `dashed=1;dashPattern=1 3;endArrow=${way === 'One' || way === 'Both' ? 'open' : 'none'};startArrow=${way === 'Both' ? 'open' : 'none'};`;
+  }
+
+  // The file as a draw.io file: a page for each diagram, in the order of the file, and each
+  // shape and line under the id of the thing of the model that it shows.
+  function bpmnAsDrawio(src) {
+    const root = xmlRoot(src);
+    const fail = (message, title = 'Not a BPMN file') => { throw Object.assign(new Error(message), { notDiagram: true, title }); };
+    if (root.localName !== 'definitions') fail(`A BPMN file starts with <definitions>. This file starts with <${root.nodeName}>.`);
+    const all = Array.from(root.getElementsByTagName('*')).filter((el) => el.localName === 'BPMNDiagram');
+    if (!all.length) {
+      fail('This file has a model of processes and no diagram of it. A diagram says where each shape is, and the diagrams of a file are what allograph draws.', 'No diagrams to draw');
+    }
+    // A diagram with no shape and no line in it is not a page, unless the file has no other
+    // kind: see `bpmnDiagramStarts`, which finds the same diagrams in the text.
+    const drawn = all.filter((diagram) => Array.from(diagram.getElementsByTagName('*')).some((el) => el.localName === 'BPMNShape' || el.localName === 'BPMNEdge'));
+    const diagrams = drawn.length ? drawn : all;
+    const byId = new Map();
+    for (const el of root.querySelectorAll('[id]')) byId.set(el.getAttribute('id'), el);
+    const number = (el, name) => { const value = parseFloat(el.getAttribute(name)); return Number.isFinite(value) ? Math.round(value * 100) / 100 : null; };
+    // The box that a shape or a label of a diagram is given, or null where it has none.
+    const boxOf = (di) => {
+      const bounds = di && Array.from(di.children).find((kid) => kid.localName === 'Bounds');
+      const [x, y, w, h] = bounds ? ['x', 'y', 'width', 'height'].map((name) => number(bounds, name)) : [];
+      return x == null || y == null || !(w > 0) || !(h > 0) ? null : { x, y, w, h };
+    };
+    // Where the diagram itself puts the words of a shape or of a line, if it says.
+    const wordsBox = (di) => boxOf(Array.from(di.children).find((kid) => kid.localName === 'BPMNLabel'));
+    // The colours that a diagram gives a shape, as bpmn.io writes them and as the OMG's own
+    // extension does.
+    const colour = (di, names) => {
+      for (const attr of di.attributes) if (names.includes(attr.localName) && hexColour(attr.value)) return attr.value;
+      return null;
+    };
+    const label = (text) => xmlAttr(esc(String(text || '')).replace(/\r?\n/g, '<br>'));
+    const out = ['<mxfile host="allograph">'];
+    diagrams.forEach((diagram, i) => {
+      const plane = Array.from(diagram.children).find((el) => el.localName === 'BPMNPlane');
+      const of = plane ? byId.get(plane.getAttribute('bpmnElement')) : null;
+      const parts = plane ? Array.from(plane.getElementsByTagName('*')) : [];
+      const used = new Set(['0', '1']);
+      // A thing shown twice on a page keeps its id for the first of its shapes.
+      const cellId = (id) => {
+        let name = id;
+        for (let n = 2; used.has(name); n++) name = `${id} (${n})`;
+        used.add(name);
+        return name;
+      };
+      const shapes = [];
+      // Words that the diagram places away from their shape, or along their line, are a piece
+      // of text of their own there: { id, text, x, y, w, h }.
+      const words = [];
+      for (const di of parts) {
+        if (di.localName !== 'BPMNShape') continue;
+        const el = byId.get(di.getAttribute('bpmnElement'));
+        const box = boxOf(di);
+        if (!el || !box) continue;
+        const fill = colour(di, ['fill', 'background-color']);
+        const stroke = colour(di, ['stroke', 'border-color']);
+        const said = wordsBox(di);
+        const apart = !!said && !(said.x >= box.x - 1 && said.y >= box.y - 1 && said.x + said.w <= box.x + box.w + 1 && said.y + said.h <= box.y + box.h + 1);
+        shapes.push({ el, ...box, said: apart ? said : null, style: bpmnShape(el, di, byId) + (fill ? `fillColor=${fill};` : '') + (stroke ? `strokeColor=${stroke};` : '') });
+      }
+      // The larger shapes are drawn first, so that what holds others lies under them: a pool
+      // under its lanes, a sub-process shown open under what is in it, a task under the event
+      // on its edge.
+      shapes.sort((a, b) => b.w * b.h - a.w * a.h);
+      const placed = new Map();
+      out.push(
+        `  <diagram id="diagram-${i + 1}" name="${xmlAttr((diagram.getAttribute('name') || (of && of.getAttribute('name')) || `Diagram ${i + 1}`).replace(/\s+/g, ' ').trim())}">`,
+        '    <mxGraphModel dx="800" dy="600" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1169" pageHeight="827" math="0" shadow="0">',
+        '      <root>',
+        '        <mxCell id="0" />',
+        '        <mxCell id="1" parent="0" />'
+      );
+      for (const shape of shapes) {
+        const id = cellId(shape.el.getAttribute('id'));
+        const text = bpmnLabel(shape.el, byId);
+        if (!placed.has(shape.el)) placed.set(shape.el, { ...shape, id });
+        if (shape.said && text) words.push({ id, text, ...shape.said });
+        out.push(
+          `        <mxCell id="${xmlAttr(id)}" value="${shape.said ? '' : label(text)}" style="${shape.style}" vertex="1" parent="1">`,
+          `          <mxGeometry x="${shape.x}" y="${shape.y}" width="${shape.w}" height="${shape.h}" as="geometry" />`,
+          '        </mxCell>'
+        );
+      }
+      for (const di of parts) {
+        if (di.localName !== 'BPMNEdge') continue;
+        const el = byId.get(di.getAttribute('bpmnElement'));
+        const points = Array.from(di.children).filter((kid) => kid.localName === 'waypoint').map((kid) => [number(kid, 'x'), number(kid, 'y')]);
+        if (!el || points.length < 2 || points.some(([x, y]) => x == null || y == null)) continue;
+        // What a line joins: a flow says so itself, and a piece of data is joined to the task that the line is kept in.
+        const type = el.localName;
+        const ends = type === 'dataInputAssociation' ? [byId.get(firstText(el, 'sourceRef')), el.parentNode]
+          : type === 'dataOutputAssociation' ? [el.parentNode, byId.get(firstText(el, 'targetRef'))]
+            : [byId.get(el.getAttribute('sourceRef')), byId.get(el.getAttribute('targetRef'))];
+        const [from, to] = ends.map((end) => (end ? placed.get(end) : null));
+        // A line ends on its shape at the very point that the diagram gives: where that is on
+        // the shape is said as a part of its width and of its height.
+        const dock = (shape, [x, y], side) => `${side}X=${+clamp((x - shape.x) / shape.w, 0, 1).toFixed(4)};${side}Y=${+clamp((y - shape.y) / shape.h, 0, 1).toFixed(4)};${side}Dx=0;${side}Dy=0;${side}Perimeter=0;`;
+        const fill = colour(di, ['stroke', 'border-color']);
+        const style = `html=1;rounded=1;${bpmnLine(el, ends[0])}${from ? dock(from, points[0], 'exit') : ''}${to ? dock(to, points[points.length - 1], 'entry') : ''}${fill ? `strokeColor=${fill};` : ''}`;
+        const id = cellId(el.getAttribute('id'));
+        const said = wordsBox(di);
+        if (said && el.getAttribute('name')) words.push({ id, text: el.getAttribute('name'), ...said, line: true });
+        out.push(
+          `        <mxCell id="${xmlAttr(id)}" value="${said ? '' : label(el.getAttribute('name'))}" style="${style}" edge="1" parent="1"${from ? ` source="${xmlAttr(from.id)}"` : ''}${to ? ` target="${xmlAttr(to.id)}"` : ''}>`,
+          '          <mxGeometry relative="1" as="geometry">'
+        );
+        if (!from) out.push(`            <mxPoint x="${points[0][0]}" y="${points[0][1]}" as="sourcePoint" />`);
+        if (!to) out.push(`            <mxPoint x="${points[points.length - 1][0]}" y="${points[points.length - 1][1]}" as="targetPoint" />`);
+        if (points.length > 2) {
+          out.push('            <Array as="points">');
+          for (const [x, y] of points.slice(1, -1)) out.push(`              <mxPoint x="${x}" y="${y}" />`);
+          out.push('            </Array>');
+        }
+        out.push('          </mxGeometry>', '        </mxCell>');
+      }
+      // The words that have a place of their own come last, over everything else. Their id is
+      // that of their shape or line with " label" after it, which no id of a BPMN file ends in.
+      for (const said of words) {
+        out.push(
+          `        <mxCell id="${xmlAttr(cellId(said.id + ' label'))}" value="${label(said.text)}" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;align=center;verticalAlign=top;fontSize=11;spacing=0;${said.line ? 'labelBackgroundColor=default;' : ''}" vertex="1" parent="1">`,
+          `          <mxGeometry x="${said.x}" y="${said.y}" width="${said.w}" height="${said.h}" as="geometry" />`,
+          '        </mxCell>'
+        );
+      }
+      out.push('      </root>', '    </mxGraphModel>', '  </diagram>');
+    });
+    out.push('</mxfile>');
+    return out.join('\n');
+  }
+
   /* Mermaid to draw.io. draw.io reads Mermaid itself: the converter behind its Insert > Mermaid
      dialog lays the diagram out again and writes it as draw.io shapes. The layout and the looks
      are draw.io's own: close to Mermaid's, not the same. */
@@ -6508,6 +7595,15 @@ title An Order
 
   // Runs an engine that is a module, and resolves with what it exports: the copy inside the
   // page, or else the file beside the sources, which a browser only imports over http.
+  // The text of a script that the page holds, or else of the file beside it.
+  async function engineText(src) {
+    const block = embeddedEngine(src);
+    if (block) return unpackEngine(block);
+    const answer = await fetch(new URL(src, document.baseURI).href);
+    if (!answer.ok) throw new Error(`Could not load ${src}`);
+    return answer.text();
+  }
+
   async function importEngine(src) {
     const block = embeddedEngine(src);
     if (!block) return import(new URL(src, document.baseURI).href);
@@ -6531,6 +7627,26 @@ title An Order
     return graphvizLoad;
   }
 
+  let d2Load = null;
+  // Resolves with D2, ready to draw: an instance of the module's D2, which starts its worker
+  // and the WebAssembly in it. D2's own version is asked for once it is up.
+  function loadD2() {
+    if (!d2Load) {
+      const p = Promise.all([importEngine(D2_ENGINE), engineText(D2_WORKER)]).then(async ([engine, worker]) => {
+        if (typeof engine.D2 !== 'function') throw new Error('The module did not export D2');
+        const bytes = new TextEncoder().encode(worker);
+        let packed = '';
+        for (let i = 0; i < bytes.length; i += 0x8000) packed += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+        const d2 = new engine.D2({ workerURL: 'data:text/javascript;base64,' + btoa(packed) });
+        d2Version = String(await d2.version()).replace(/^v/, '');
+        return d2;
+      });
+      d2Load = p;
+      p.catch(() => { if (d2Load === p) d2Load = null; });   // the next render may retry
+    }
+    return d2Load;
+  }
+
   let plantumlLoad = null;
   // Resolves with PlantUML's renderToString. Left alone, the engine would fetch its themes, its
   // icons and its standard library from beside the page, by adding scripts to it. This hands it
@@ -6542,7 +7658,7 @@ title An Order
       window.PLANTUML_STDLIB_LOADER = (name, ok, fail) => {
         const src = Object.prototype.hasOwnProperty.call(PLANTUML_EXTRAS, name) ? PLANTUML_EXTRAS[name] : null;
         if (src) runEngineScript(src).then(ok, (err) => fail(String((err && err.message) || err)));
-        else fail(name === 'emoji.js' ? 'PlantUML’s emoji are not in allograph.' : 'PlantUML’s standard library is not in allograph.');
+        else fail(name === 'emoji.js' ? 'PlantUML’s emoji are not in allograph.' : 'This part of PlantUML’s standard library is not in allograph.');
         return true;
       };
       const p = loadGraphviz().catch(() => null).then(() => importEngine(PLANTUML_ENGINE)).then((engine) => {
@@ -6782,9 +7898,18 @@ title An Order
 
   // Where each page starts in the editor's text: a <diagram> of a draw.io file, a view of an
   // ArchiMate model.
-  const pageStarts = (src) => [...src.matchAll(
+  const pageStarts = (src) => (docKind === 'bpmn' ? bpmnDiagramStarts(src) : [...src.matchAll(
     docKind !== 'archimate' ? /<diagram\b/g : archimateIsArchi(src) ? /<element\b[^<>]*\sxsi:type="archimate:ArchimateDiagramModel"/g : /<view\b/g
-  )].map((m) => m.index);
+  )].map((m) => m.index));
+
+  // Where each diagram of a BPMN file that is a page starts in the text. A tool that shows a
+  // closed sub-process on a page of its own writes a diagram for it even when there is nothing
+  // in it: a diagram with no shape and no line is not a page, unless the file has no other kind.
+  function bpmnDiagramStarts(src) {
+    const all = [...src.matchAll(/<(?:[\w.-]+:)?BPMNDiagram\b[\s\S]*?(?:<\/(?:[\w.-]+:)?BPMNDiagram>|$)/g)];
+    const drawn = all.filter((m) => /<(?:[\w.-]+:)?BPMN(?:Shape|Edge)\b/.test(m[0]));
+    return (drawn.length ? drawn : all).map((m) => m.index);
+  }
 
   // Where the page shown starts and ends in the editor's text.
   function drawioPageRange(src) {
@@ -6823,6 +7948,7 @@ title An Order
   // The id of the cell whose XML the caret is in, on the page shown, or null.
   function cellAtCaret() {
     if (docKind === 'uml') return null;   // its drawing has no cells: a click finds the XML by PlantUML's lines
+    if (docKind === 'bpmn') return bpmnCellAtCaret();
     const src = code.value;
     const pos = code.selectionStart;
     const [from, to] = drawioPageRange(src);
@@ -6836,6 +7962,7 @@ title An Order
 
   // The opening tag of the cell with this id on the page shown, as [start, end], or null.
   function cellSource(id) {
+    if (docKind === 'bpmn') return bpmnSource(id);
     const src = code.value;
     const [from, to] = drawioPageRange(src);
     const [names, idName] = sourceTags(src);
@@ -6843,6 +7970,36 @@ title An Order
     tag.lastIndex = from;
     const m = tag.exec(src);
     return m && m.index < to ? [m.index, m.index + m[0].length] : null;
+  }
+
+  // A shape or a line of a BPMN diagram has the id of the thing of the model that it shows. This
+  // is the opening tag of that thing, as [start, end], or null: of the thing itself, wherever
+  // the file has it, and not of its shape among the diagram's.
+  function bpmnSource(id) {
+    const src = code.value;
+    // The words of a shape that are set apart from it lead to the same thing as the shape does.
+    const of = id.replace(/ label(?: \(\d+\))?$/, '');
+    const m = new RegExp(`<[\\w.:-]+(?=\\s)[^<>]*?\\sid="${of.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"[^<>]*>`).exec(src);
+    return m ? [m.index, m.index + m[0].length] : null;
+  }
+
+  // The id of the thing that the caret is in, if the page shown draws it: in the thing itself,
+  // or in its shape or line in the diagram, which names it in bpmnElement.
+  function bpmnCellAtCaret() {
+    const src = code.value;
+    const pos = code.selectionStart;
+    const from = Math.max(0, pos - 8000);
+    // The tags that open at or before the caret: the one it is in is read to its end.
+    const tags = [...src.slice(from, src.indexOf('>', pos) + 1 || src.length).matchAll(/<[\w.:-]+(?=\s)[^<>]*?\s(?:id|bpmnElement)="[^"]*"/g)]
+      .filter((tag) => from + tag.index <= pos).slice(-40).reverse();
+    for (const tag of tags) {
+      const at = from + tag.index;
+      const open = src.slice(at, src.indexOf('>', at) + 1 || src.length);
+      const named = /\sbpmnElement="([^"]*)"/.exec(open) || /\sid="([^"]*)"/.exec(open);
+      if (!named || xmlElementEnd(src, at) < pos) continue;
+      for (const g of outEl.querySelectorAll('[data-cell-id]')) if (g.getAttribute('data-cell-id') === named[1]) return named[1];
+    }
+    return null;
   }
 
   // Puts the mark around the picked shape, or takes it away when the drawing no longer has it.
@@ -6900,6 +8057,7 @@ title An Order
     if (docKind === 'plantuml') { pickPlantuml(inside); return; }
     if (docKind === 'uml') { pickUml(inside); return; }
     if (docKind === 'dot') { pickDot(inside); return; }
+    if (docKind === 'd2') { pickD2(inside); return; }
     const node = inside ? inside.closest('[data-cell-id]') : null;
     // The root and the layers hold the shapes; they are not shapes themselves.
     const layer = node && node.parentElement.closest('[data-cell-id]');
@@ -6989,6 +8147,37 @@ title An Order
     const edge = ends && ends.length === 2 ? new RegExp(`"?${quoted(ends[0])}"?(?::\\w+)*\\s*-[->]\\s*"?${quoted(ends[1])}"?`).exec(src) : null;
     if (edge) { revealRange(edge.index, edge.index + edge[0].length); return; }
     const found = named(ends ? ends[0] : title.textContent);
+    if (found) revealRange(found.index + found[0].length - found[1].length, found.index + found[0].length);
+  }
+
+  // D2 marks each shape and each connection of its drawing with its key in Base64: "users.ann",
+  // "(a -> b)[0]". The last name of a shape's key is looked up in the source, and a connection
+  // where the source joins its two ends that way round.
+  function pickD2(hit) {
+    picked = null;
+    pickEl.hidden = true;   // so the mark arrives afresh
+    let part = hit;
+    let key = null;
+    for (; part && part !== outEl && !key; part = key ? part : part.parentElement) {
+      const cls = part.localName === 'g' ? part.getAttribute('class') || '' : '';
+      if (!/^[A-Za-z0-9+/]+=*$/.test(cls) || cls.length % 4) continue;
+      try { key = plainLabel(new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(atob(cls), (c) => c.charCodeAt(0)))); } catch (_) { key = null; }
+    }
+    if (!key || !part) return;
+    const box = part.getBoundingClientRect();
+    if (box.width || box.height) boxPick(box.left, box.top, box.right, box.bottom);
+    if (state.layout === 'preview') return;
+    const src = code.value;
+    const quoted = (name) => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const last = (path) => quoted(path.trim().replace(/^.*\./, '').replace(/^["']|["']$/g, ''));
+    const link = /\((.*?)\s*(<->|<-|->|--)\s*(.*?)\)\[(\d+)\]$/.exec(key);
+    if (link) {
+      const joins = [...src.matchAll(new RegExp(`["']?${last(link[1])}["']?[ \\t]*${quoted(link[2])}[ \\t]*["']?(?:[\\w.-]*\\.)?${last(link[3])}["']?`, 'g'))];
+      const found = joins[Math.min(Number(link[4]), joins.length - 1)];
+      if (found) revealRange(found.index, found.index + found[0].length);
+      return;
+    }
+    const found = new RegExp(`(?:^|[\\s;{.>-])(["']?${last(key)}["']?)(?=[ \\t]*(?:[:{.;]|->|<-|--|$))`, 'm').exec(src);
     if (found) revealRange(found.index + found[0].length - found[1].length, found.index + found[0].length);
   }
 
@@ -7284,15 +8473,15 @@ title An Order
 
     if (/\.(?:md|markdown)$/i.test(file.name)) {
       // The first diagram in the file: a Mermaid block, a PlantUML one or a Graphviz one.
-      const blocks = [...text.matchAll(/```(mermaid|plantuml|puml|dot|graphviz)[^\n]*\n([\s\S]*?)```/gi)];
+      const blocks = [...text.matchAll(/```(mermaid|plantuml|puml|dot|graphviz|d2)[^\n]*\n([\s\S]*?)```/gi)];
       if (!blocks.length) { toast(`No \`\`\`mermaid, \`\`\`plantuml or \`\`\`dot block found in ${file.name}`, 'error'); return; }
       const said = blocks[0][1].toLowerCase();
-      const kind = said === 'mermaid' ? 'mermaid' : said === 'dot' || said === 'graphviz' ? 'dot' : 'plantuml';
+      const kind = said === 'mermaid' ? 'mermaid' : said === 'dot' || said === 'graphviz' ? 'dot' : said === 'd2' ? 'd2' : 'plantuml';
       const body = blocks[0][2].trimEnd();
       // Extracted diagrams get their own name so saving never overwrites the Markdown file.
       // A PlantUML block may leave out the @startuml that says what it is.
       loadDocument(kind === 'plantuml' && !isPlantuml(body) ? `@startuml\n${body}\n@enduml` : body, baseName(file.name) + KIND_EXT[kind], null, false);
-      toast(blocks.length > 1 ? `Opened the first of ${blocks.length} diagram blocks in ${file.name}` : `Opened the ${{ mermaid: 'Mermaid', plantuml: 'PlantUML', dot: 'Graphviz' }[kind]} block from ${file.name}`);
+      toast(blocks.length > 1 ? `Opened the first of ${blocks.length} diagram blocks in ${file.name}` : `Opened the ${{ mermaid: 'Mermaid', plantuml: 'PlantUML', dot: 'Graphviz', d2: 'D2' }[kind]} block from ${file.name}`);
       return;
     }
     loadDocument(text, file.name, handle, true);
@@ -7305,11 +8494,11 @@ title An Order
       try {
         const [handle] = await window.showOpenFilePicker({
           types: [{
-            description: 'Mermaid, PlantUML, Graphviz, ArchiMate, UML, draw.io or Markdown',
+            description: 'Mermaid, PlantUML, Graphviz, D2, ArchiMate, UML, BPMN, draw.io or Markdown',
             accept: {
-              'text/plain': ['.mmd', '.mermaid', '.puml', '.plantuml', '.pu', '.iuml', '.wsd', '.dot', '.gv', '.txt', '.md'],
+              'text/plain': ['.mmd', '.mermaid', '.puml', '.plantuml', '.pu', '.iuml', '.wsd', '.dot', '.gv', '.d2', '.txt', '.md'],
               'application/vnd.jgraph.mxfile': ['.drawio', '.dio'],
-              'application/xml': ['.xml', '.archimate', '.xmi', '.uml'],
+              'application/xml': ['.xml', '.archimate', '.xmi', '.uml', '.bpmn'],
               'image/svg+xml': ['.svg'],
               'image/png': ['.png']
             }
@@ -7355,7 +8544,7 @@ title An Order
     // A draw.io file is saved as the XML in the editor, which is draw.io's own format.
     const kind = kindOf(text);
     const dio = hasPages(kind);   // XML, each of them
-    const fits = { archimate: /\.(?:archimate|xml)$/i, uml: /\.(?:xmi|uml|xml)$/i, drawio: /\.(?:drawio|dio|xml)$/i, plantuml: /\.(?:puml|plantuml|pu|iuml|wsd|txt)$/i, dot: /\.(?:dot|gv|txt)$/i, mermaid: /\.(?:mmd|mermaid|txt)$/i }[kind];
+    const fits = { archimate: /\.(?:archimate|xml)$/i, uml: /\.(?:xmi|uml|xml)$/i, bpmn: /\.(?:bpmn|bpmn2|xml)$/i, drawio: /\.(?:drawio|dio|xml)$/i, plantuml: /\.(?:puml|plantuml|pu|iuml|wsd|txt)$/i, dot: /\.(?:dot|gv|txt)$/i, d2: /\.(?:d2|txt)$/i, mermaid: /\.(?:mmd|mermaid|txt)$/i }[kind];
     const suggestedName = fits.test(state.fileName) ? state.fileName : baseName(state.fileName) + kindExt(text);
     if (window.showSaveFilePicker) {
       try {
@@ -7364,9 +8553,11 @@ title An Order
           types: [{
             archimate: { description: 'ArchiMate model', accept: { 'application/xml': ['.xml', '.archimate'] } },
             uml: { description: 'UML model', accept: { 'application/xml': ['.xmi', '.uml', '.xml'] } },
+            bpmn: { description: 'BPMN diagram', accept: { 'application/xml': ['.bpmn', '.xml'] } },
             drawio: { description: 'draw.io diagram', accept: { 'application/vnd.jgraph.mxfile': ['.drawio', '.dio'], 'application/xml': ['.xml'] } },
             plantuml: { description: 'PlantUML diagram', accept: { 'text/plain': ['.puml', '.plantuml', '.pu', '.txt'] } },
             dot: { description: 'Graphviz graph', accept: { 'text/vnd.graphviz': ['.dot', '.gv'], 'text/plain': ['.dot', '.gv', '.txt'] } },
+            d2: { description: 'D2 diagram', accept: { 'text/plain': ['.d2', '.txt'] } },
             mermaid: { description: 'Mermaid diagram', accept: { 'text/vnd.mermaid': ['.mmd'], 'text/plain': ['.mmd', '.mermaid', '.txt'] } }
           }[kind]]
         });
@@ -7427,9 +8618,21 @@ title An Order
     code.focus({ preventScroll: true });
   }
 
+  async function newBpmnFile() {
+    if (!(await confirmDiscard('Starting a new diagram'))) return;
+    loadDocument(BLANK_BPMN, 'process.bpmn', null, false);
+    code.focus({ preventScroll: true });
+  }
+
   async function newUmlFile() {
     if (!(await confirmDiscard('Starting a new model'))) return;
     loadDocument(BLANK_UML, 'model.xmi', null, false);
+    code.focus({ preventScroll: true });
+  }
+
+  async function newD2File() {
+    if (!(await confirmDiscard('Starting a new diagram'))) return;
+    loadDocument(BLANK_D2, 'diagram.d2', null, false);
     code.focus({ preventScroll: true });
   }
 
@@ -7480,6 +8683,8 @@ title An Order
     state.savedToDisk = false;
     updateDocMeta();
     persist();
+    // A name that ends in .d2 says that the text is D2, and one that ends so no longer may not.
+    if (kindOf(code.value) !== docKind) { renderEditor(); renderDiagram(); }
   }
 
   docInput.addEventListener('keydown', (e) => {
@@ -7607,7 +8812,7 @@ title An Order
       return await rasterize(serializeSvg(svg, diagram.w, diagram.h, null), diagram.w, diagram.h, pngPlan(diagram.w, diagram.h), background);
     } catch (err) {
       if (docKind === 'plantuml' || docKind === 'uml' || docKind === 'dot') throw err;   // their drawings have no HTML in them to leave out
-      if (hasPages(docKind)) {
+      if (hasPages(docKind) || docKind === 'd2') {
         // Some browsers refuse to draw SVG that embeds HTML labels. draw.io puts each label's
         // plain text beside it, which shows once the HTML is gone.
         const plain = svg.cloneNode(true);
@@ -7792,7 +8997,8 @@ title An Order
   const STYLE_KINDS = {
     mermaid: { tip: 'Mermaid theme and layout', label: 'Mermaid appearance' },
     plantuml: { tip: 'PlantUML theme', label: 'PlantUML theme', icon: 'drop' },
-    dot: { tip: 'Graphviz layout engine', label: 'Graphviz layout engine', icon: 'tree' }
+    dot: { tip: 'Graphviz layout engine', label: 'Graphviz layout engine', icon: 'tree' },
+    d2: { tip: 'D2 layout engine', label: 'D2 layout engine', icon: 'tree' }
   };
   // The layout a graph is drawn with: its own, if it names one, or else the one chosen here.
   const dotEngineShown = (src) => {
@@ -7819,6 +9025,7 @@ title An Order
     const src = code.value;
     const name = docKind === 'plantuml' ? plantumlTheme(src) || 'Theme'
       : docKind === 'dot' ? dotEngineShown(src)
+      : docKind === 'd2' ? d2LayoutShown(src)
       : THEME_BY_ID.get(state.theme).label;
     if ($('style-name').textContent !== name) $('style-name').textContent = name;
     if (docKind === 'mermaid') paintSwatch($('style-swatch'), THEME_BY_ID.get(state.theme));
@@ -7859,9 +9066,19 @@ title An Order
     if (own) note.textContent = `This graph sets its own layout (“${own}”) in its source. It overrides the choice here.`;
   }
 
+  function fillD2Layouts() {
+    const own = d2Own(code.value).layout;
+    const now = own ? own.toLowerCase() : state.d2Layout;
+    for (const btn of $('d2-engines').children) btn.setAttribute('aria-checked', String(btn.dataset.value === now));
+    const note = $('d2-note');
+    note.hidden = !own;
+    if (own) note.textContent = `This diagram sets its own layout (“${own}”) in its source. It overrides the choice here.`;
+  }
+
   function fillStylePop() {
     if (docKind === 'plantuml') { fillPlantumlThemes(); return; }
     if (docKind === 'dot') { fillDotEngines(); return; }
+    if (docKind === 'd2') { fillD2Layouts(); return; }
     const fromSource = sourceTheme(code.value);
     const note = $('theme-note');
     note.hidden = !fromSource;
@@ -8033,7 +9250,7 @@ title An Order
         try {
           await loadDrawio();
           if (gen !== thumbGen) return;
-          drawing = drawDrawio(t.kind === 'archimate' ? archimateAsDrawio(t.code) : t.code, 0, state.uiTheme, null).svg;
+          drawing = drawDrawio(t.kind === 'archimate' ? archimateAsDrawio(t.code) : t.kind === 'bpmn' ? bpmnAsDrawio(t.code) : t.code, 0, state.uiTheme, null).svg;
         } catch (_) { /* the card keeps its placeholder */ }
         if (gen !== thumbGen) return;
         thumbCache.set(t.id, drawing);
@@ -8049,6 +9266,16 @@ title An Order
           const source = pages ? umlPageSource(pages.find((p) => p.kind !== 'packages') || pages[0]).text.join('\n') : t.code;
           const markup = await drawPlantuml(await loadPlantuml(), source, dark, () => gen !== thumbGen);
           if (!plantumlProblem(markup)) drawing = plantumlSvg(markup, dark);
+        } catch (_) { /* the card keeps its placeholder */ }
+        if (gen !== thumbGen) return;
+        thumbCache.set(t.id, drawing);
+        paintThumb(t.id);
+        continue;
+      }
+      if (t.kind === 'd2') {
+        let drawing = null;
+        try {
+          drawing = (await drawD2(await loadD2(), t.code, state.uiTheme === 'dark', () => gen !== thumbGen)).svg || null;
         } catch (_) { /* the card keeps its placeholder */ }
         if (gen !== thumbGen) return;
         thumbCache.set(t.id, drawing);
@@ -8147,7 +9374,7 @@ title An Order
   const closeStart = () => closeModal(startModal);
 
   $('start-templates-note').textContent = `${TEMPLATES.length} ready-made diagrams, for ${TEMPLATE_GROUPS.slice(0, -1).map((g) => g.label).join(', ')} and ${TEMPLATE_GROUPS[TEMPLATE_GROUPS.length - 1].label}.`;
-  const START_EMPTY = { mermaid: () => newFile(), plantuml: () => newPlantumlFile(), dot: () => newDotFile(), archimate: () => newArchimateFile(), uml: () => newUmlFile(), drawio: () => newDrawioFile() };
+  const START_EMPTY = { mermaid: () => newFile(), plantuml: () => newPlantumlFile(), dot: () => newDotFile(), d2: () => newD2File(), archimate: () => newArchimateFile(), uml: () => newUmlFile(), bpmn: () => newBpmnFile(), drawio: () => newDrawioFile() };
   $('start-kinds').innerHTML = TEMPLATE_GROUPS.map((g) =>
     `<button type="button" class="chip" data-kind="${g.kind}">${esc(g.label)}</button>`
   ).join('');
@@ -8158,7 +9385,7 @@ title An Order
     if (modals.length) return;
     const kind = kindOf(code.value);
     const example = code.value === DEFAULT_DOC && !isDirty();
-    const what = { mermaid: 'A Mermaid diagram', plantuml: 'A PlantUML diagram', dot: 'A Graphviz graph', archimate: 'An ArchiMate model', uml: 'A UML model', drawio: 'A draw.io diagram' }[kind];
+    const what = { mermaid: 'A Mermaid diagram', plantuml: 'A PlantUML diagram', dot: 'A Graphviz graph', d2: 'A D2 diagram', archimate: 'An ArchiMate model', uml: 'A UML model', bpmn: 'A BPMN diagram', drawio: 'A draw.io diagram' }[kind];
     $('start-continue-name').textContent = `Continue with ${state.fileName}`;
     $('start-continue-note').textContent = !code.value.trim() ? 'An empty diagram'
       : example ? 'The example diagram'
@@ -8218,18 +9445,21 @@ title An Order
     { id: 'file.new', group: 'File', title: 'New Mermaid diagram', keys: 'Alt+N', run: newFile },
     { id: 'file.newArchimate', group: 'File', title: 'New ArchiMate model', run: newArchimateFile },
     { id: 'file.newUml', group: 'File', title: 'New UML model', run: newUmlFile },
+    { id: 'file.newBpmn', group: 'File', title: 'New BPMN diagram', run: newBpmnFile },
     { id: 'file.newDrawio', group: 'File', title: 'New draw.io diagram', run: newDrawioFile },
     { id: 'file.newPlantuml', group: 'File', title: 'New PlantUML diagram', run: newPlantumlFile },
     { id: 'file.newDot', group: 'File', title: 'New Graphviz graph', run: newDotFile },
+    { id: 'file.newD2', group: 'File', title: 'New D2 diagram', run: newD2File },
     { id: 'file.templates', group: 'File', title: 'Browse templates…', menu: 'New from template…', run: openTemplates },
-    { id: 'file.open', group: 'File', title: 'Open file…', menu: 'Open…', sub: '.mmd, .puml, .dot, .md, .archimate, .xmi, .uml, .drawio, .drawio.svg, .drawio.png', keys: 'Mod+O', run: openFile },
+    { id: 'file.open', group: 'File', title: 'Open file…', menu: 'Open…', sub: '.mmd, .puml, .dot, .d2, .md, .archimate, .xmi, .uml, .bpmn, .drawio, .drawio.svg, .drawio.png', keys: 'Mod+O', run: openFile },
     { id: 'file.save', group: 'File', title: 'Save', keys: 'Mod+S', run: saveFile },
     { id: 'file.saveAs', group: 'File', title: 'Save as…', keys: 'Mod+Shift+S', run: saveFileAs },
     { id: 'file.rename', group: 'File', title: 'Rename', menu: 'Rename…', keys: 'F2', run: startRename },
     { id: 'file.revert', group: 'File', title: 'Revert to saved', run: revertFile, enabled: isDirty },
     { id: 'file.toDrawio', group: 'File', title: 'Convert to draw.io', sub: 'Opens this Mermaid diagram as draw.io shapes', run: () => convertToDrawio('dagre'), when: docIsMermaid },
     { id: 'file.toDrawioElk', group: 'File', title: 'Convert to draw.io, laid out by ELK', menu: 'Convert to draw.io (ELK layout)', sub: 'The same, with draw.io’s ELK placing the shapes', run: () => convertToDrawio('elk'), when: docIsMermaid },
-    { id: 'file.archimateToDrawio', group: 'File', title: 'Convert the views to draw.io', menu: 'Convert to draw.io', sub: 'Opens each view of this ArchiMate model as a draw.io page', run: archimateToDrawio, when: docIsArchimate },
+    { id: 'file.archimateToDrawio', group: 'File', title: 'Convert the views to draw.io', menu: 'Convert to draw.io', sub: 'Opens each view of this ArchiMate model as a draw.io page', run: modelToDrawio, when: docIsArchimate },
+    { id: 'file.bpmnToDrawio', group: 'File', title: 'Convert the diagrams to draw.io', menu: 'Convert to draw.io', sub: 'Opens each diagram of this BPMN file as a draw.io page', run: modelToDrawio, when: docIsBpmn },
     { id: 'file.umlToPlantuml', group: 'File', title: 'Convert the diagram to PlantUML', menu: 'Convert to PlantUML', sub: 'Opens the diagram shown of this UML model as PlantUML source', run: umlToPlantuml, when: docIsUml },
     { id: 'file.toMermaid', group: 'File', title: 'Convert to Mermaid', sub: 'Opens this page as a Mermaid flowchart', run: convertToMermaid, when: docIsDrawio },
 
@@ -8284,6 +9514,15 @@ title An Order
       id: 'engine.' + o.value, group: 'Diagram', title: 'Layout engine: ' + o.label, menu: o.label,
       run: () => setEngine(o.value), active: () => state.engine === o.value, radio: true, when: docIsMermaid
     })),
+    ...D2_LAYOUTS.map((o) => ({
+      id: 'd2.' + o.value, group: 'Diagram', title: 'D2 layout: ' + o.label, menu: o.label, sub: o.note, note: o.note,
+      run: () => setD2Layout(o.value), active: () => state.d2Layout === o.value, radio: true,
+      when: () => docIsD2() && !d2Own(code.value).layout
+    })),
+    {
+      id: 'd2.sketch', group: 'Diagram', title: 'D2: draw as a sketch', menu: 'Sketch', run: toggleD2Sketch, active: () => state.d2Sketch,
+      when: () => docIsD2() && !d2Own(code.value).sketch
+    },
     ...GRAPHVIZ_ENGINES.map((o) => ({
       id: 'graphviz.' + o.value, group: 'Diagram', title: 'Graphviz layout: ' + o.label, menu: o.label, sub: o.note, note: o.note,
       run: () => setGraphvizEngine(o.value), active: () => state.graphvizEngine === o.value, radio: true,
@@ -8319,7 +9558,7 @@ title An Order
   // is chosen in it.
   const MENUS = [
     { label: 'File', items: () => [
-      ...cmdRows('file.new', 'file.newPlantuml', 'file.newDot', 'file.newArchimate', 'file.newUml', 'file.newDrawio', 'file.templates', '-', 'file.open', '-', 'file.save', 'file.saveAs', 'file.rename', 'file.revert', '-', 'file.toDrawio', 'file.toDrawioElk', 'file.archimateToDrawio', 'file.umlToPlantuml', 'file.toMermaid', '-'),
+      ...cmdRows('file.new', 'file.newPlantuml', 'file.newDot', 'file.newD2', 'file.newArchimate', 'file.newUml', 'file.newBpmn', 'file.newDrawio', 'file.templates', '-', 'file.open', '-', 'file.save', 'file.saveAs', 'file.rename', 'file.revert', '-', 'file.toDrawio', 'file.toDrawioElk', 'file.archimateToDrawio', 'file.bpmnToDrawio', 'file.umlToPlantuml', 'file.toMermaid', '-'),
       { label: 'Export', items: () => [
         cmdRow('export.svg', { note: 'vector' }),
         cmdRow('export.png', { note: diagram.w ? (({ width, height }) => `${width} × ${height}`)(pngPlan(diagram.w, diagram.h)) : '' }),
@@ -8348,7 +9587,17 @@ title An Order
   // diagram names, how Graphviz lays a graph out, or the pages and layers of a draw.io file. It
   // is on the drawing: a button and tabs there, and these rows in the menu of a right click on
   // it. The menus of the bar stay the same whatever is open, so it is in none of them.
-  const diagramRows = () => (docKind === 'dot' ? [
+  const diagramRows = () => (docKind === 'd2' ? [
+    d2Own(code.value).layout
+      ? { label: 'Layout engine', note: `${d2Own(code.value).layout}, set in the diagram`, disabled: true }
+      : {
+        label: 'Layout engine', note: chosen(D2_LAYOUTS, state.d2Layout),
+        items: () => cmdRows(...D2_LAYOUTS.map((o) => 'd2.' + o.value))
+      },
+    d2Own(code.value).sketch
+      ? { label: 'Sketch', note: 'set in the diagram', disabled: true }
+      : { label: 'Sketch', checked: state.d2Sketch, run: toggleD2Sketch }
+  ] : docKind === 'dot' ? [
     dotLayout(code.value)
       ? { label: 'Layout engine', note: `${dotLayout(code.value)}, set in the graph`, disabled: true }
       : {
@@ -8378,6 +9627,13 @@ title An Order
       items: () => drawio.pages.map((p, i) => ({ label: p.name, checked: i === state.drawioPage, radio: true, run: () => setDrawioPage(i) }))
     },
     ...cmdRows('-', 'file.umlToPlantuml')
+  ] : docKind === 'bpmn' ? [
+    ...cmdRows('drawio.nextPage', 'drawio.prevPage', '-'),
+    {
+      label: 'Diagram', note: (drawio.pages[state.drawioPage] || {}).name, disabled: !drawio.pages.length,
+      items: () => drawio.pages.map((p, i) => ({ label: p.name, checked: i === state.drawioPage, radio: true, run: () => setDrawioPage(i) }))
+    },
+    ...cmdRows('-', 'file.bpmnToDrawio')
   ] : docKind === 'drawio' ? [
     ...cmdRows('drawio.nextPage', 'drawio.prevPage', '-'),
     {
@@ -8610,6 +9866,13 @@ title An Order
   $('dot-engines').innerHTML = GRAPHVIZ_ENGINES.map((o) =>
     `<button type="button" class="theme-opt is-plain" role="radio" data-value="${o.value}"><span>${esc(o.label)}</span><span class="opt-note">${esc(o.note)}</span></button>`
   ).join('');
+  $('d2-engines').innerHTML = D2_LAYOUTS.map((o) =>
+    `<button type="button" class="theme-opt is-plain" role="radio" data-value="${o.value}"><span>${esc(o.label)}</span><span class="opt-note">${esc(o.note)}</span></button>`
+  ).join('');
+  $('d2-engines').addEventListener('click', (e) => {
+    const btn = e.target instanceof Element ? e.target.closest('.theme-opt') : null;
+    if (btn && btn.dataset.value !== state.d2Layout && !d2Own(code.value).layout) setD2Layout(btn.dataset.value);
+  });
   $('dot-engines').addEventListener('click', (e) => {
     const btn = e.target instanceof Element ? e.target.closest('.theme-opt') : null;
     if (btn && btn.dataset.value !== state.graphvizEngine) setGraphvizEngine(btn.dataset.value);

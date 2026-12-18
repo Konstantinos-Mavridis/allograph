@@ -14,6 +14,9 @@
   /* PlantUML's crimson, a little lighter so that it shows on a dark surface too. */
   --plantuml: #e0537c;
   --plantuml-soft: rgba(224, 83, 124, .16);
+  /* D2's own blue is Graphviz's nearly: D2 wears a turquoise here. */
+  --d2: #2ab7ca;
+  --d2-soft: rgba(42, 183, 202, .18);
   /* Graphviz's blue. */
   --graphviz: #4a90d9;
   --graphviz-soft: rgba(74, 144, 217, .16);
@@ -23,6 +26,9 @@
   /* And a yellow for UML, whose models PlantUML draws: the two are told apart by it. */
   --uml: #d9b23a;
   --uml-soft: rgba(217, 178, 58, .18);
+  /* A green for BPMN, which draw.io draws as it does ArchiMate. */
+  --bpmn: #7fbf4d;
+  --bpmn-soft: rgba(127, 191, 77, .18);
 }
 
 :root,
@@ -366,8 +372,10 @@ kbd:empty { display: none; }
 .chip[data-kind="drawio"]::before { background: var(--drawio); }
 .chip[data-kind="plantuml"]::before { background: var(--plantuml); }
 .chip[data-kind="dot"]::before { background: var(--graphviz); }
+.chip[data-kind="d2"]::before { background: var(--d2); }
 .chip[data-kind="archimate"]::before { background: var(--archimate); }
 .chip[data-kind="uml"]::before { background: var(--uml); }
+.chip[data-kind="bpmn"]::before { background: var(--bpmn); }
 /* An action after the file's name: unpack a draw.io file whose pages are stored compressed. */
 .chip-btn {
   height: 22px; padding: 0 9px; border-radius: 99px; flex: none;
@@ -513,8 +521,9 @@ kbd:empty { display: none; }
    shapes), a part of a Mermaid drawing that carries text, a part of a PlantUML drawing that
    names its line, or a node, an edge or a cluster of a Graphviz one. */
 .canvas[data-kind="dot"] #output :is(g.node, g.edge, g.cluster),
+.canvas[data-kind="d2"] #output svg svg > g,
 .canvas:is([data-kind="plantuml"], [data-kind="uml"]) #output [data-source-line],
-.canvas:is([data-kind="drawio"], [data-kind="archimate"]) #output g[data-cell-id] g[data-cell-id] g[data-cell-id],
+.canvas:is([data-kind="drawio"], [data-kind="archimate"], [data-kind="bpmn"]) #output g[data-cell-id] g[data-cell-id] g[data-cell-id],
 .canvas[data-kind="mermaid"] #output :is(g.node, g.cluster, g.edgeLabel, .actor, .messageText, .noteText, .task, .taskText) { cursor: pointer; }
 .viewport.panning #output * { cursor: grabbing !important; }
 /* The part of the drawing the source selection belongs to. --z is the zoom, so the ring keeps its weight. */
@@ -833,8 +842,10 @@ kbd:empty { display: none; }
 .gallery [data-kind="drawio"] { --kind: var(--drawio); --kind-soft: var(--drawio-soft); }
 .gallery [data-kind="plantuml"] { --kind: var(--plantuml); --kind-soft: var(--plantuml-soft); }
 .gallery [data-kind="dot"] { --kind: var(--graphviz); --kind-soft: var(--graphviz-soft); }
+.gallery [data-kind="d2"] { --kind: var(--d2); --kind-soft: var(--d2-soft); }
 .gallery [data-kind="archimate"] { --kind: var(--archimate); --kind-soft: var(--archimate-soft); }
 .gallery [data-kind="uml"] { --kind: var(--uml); --kind-soft: var(--uml-soft); }
+.gallery [data-kind="bpmn"] { --kind: var(--bpmn); --kind-soft: var(--bpmn-soft); }
 .gallery-tabs button:not([data-kind="all"])::before,
 .tpl-group-head::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--kind, var(--accent)); }
 .tpl-count { font-size: 11px; font-weight: 500; color: var(--fg-2); font-variant-numeric: tabular-nums; }
