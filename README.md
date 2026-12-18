@@ -93,6 +93,7 @@ You need a current desktop browser. Each release is tested in Microsoft Edge. In
 
 - Export to SVG, or to PNG at 1× to 4× with a solid or transparent background
 - Copy the diagram as an image, as SVG or as its source
+- What is exported or copied is the text as it is: a change that is still being drawn is waited for, and while the text has an error, and the canvas shows the last drawing that worked, nothing is exported and the Export menu says why
 
 **Private by design**
 

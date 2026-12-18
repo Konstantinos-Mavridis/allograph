@@ -4795,6 +4795,8 @@ ship: Ship {shape: oval}`
   let hasDiagram = false;           // a valid render of the current document is on screen
   let renderSeq = 0;
   let renderTimer = 0;
+  let renderDue = false;            // a change of the text is waiting for its turn to be drawn
+  let renderRun = null;             // the drawing that is being made, while one is
   let busyTimer = 0;
   let lastRenderMs = 0;
 
@@ -4962,8 +4964,26 @@ ship: Ship {shape: oval}`
       : mermaidLabel;
   }
 
-  async function renderDiagram() {
+  // Draws the text in the editor, and resolves when that is done or a later drawing has taken
+  // its place.
+  function renderDiagram() {
     clearTimeout(renderTimer);
+    renderDue = false;
+    const run = drawDocument().finally(() => { if (renderRun === run) renderRun = null; });
+    renderRun = run;
+    return run;
+  }
+
+  // True while the canvas is behind the editor: a change is waiting to be drawn, or is being.
+  const renderBehind = () => renderDue || !!renderRun;
+  // Resolves once the canvas has caught up with the editor. A change that is waiting is drawn
+  // now, without the wait that typing is given.
+  async function caughtUp() {
+    if (renderDue) renderDiagram();
+    while (renderRun) await renderRun.catch(() => {});
+  }
+
+  async function drawDocument() {
     const seq = ++renderSeq;
     const src = code.value;
     const kind = kindOf(src);
@@ -5017,6 +5037,7 @@ ship: Ship {shape: oval}`
   // Debounce scales with how expensive the diagram is, so heavy layouts don't thrash.
   function scheduleRender() {
     clearTimeout(renderTimer);
+    renderDue = true;
     renderTimer = setTimeout(renderDiagram, clamp(lastRenderMs * 0.6, 120, 500));
   }
 
@@ -8780,6 +8801,33 @@ ship: Ship {shape: oval}`
     meta.textContent = `${plan.width} × ${plan.height}`;
   }
 
+  // Text that can't be drawn leaves the last drawing that could on the canvas, so that it
+  // doesn't flash while one types. That drawing is of older text: it is not what an export or a
+  // copy should hand over as the diagram, so while it is there they hand over nothing, and say why.
+  const drawingStale = () => canvasEl.classList.contains('is-stale');
+  // While a change is still on its way to the canvas, what is there says nothing of the text as
+  // it is now: an export is let through then, and decides once the canvas has caught up.
+  const canExport = () => !drawingStale() || renderBehind();
+  const staleReason = (copy) => `The drawing is of the text before the error${errorLine ? ` on line ${errorLine}` : ''}. Fix the error to ${copy ? 'copy' : 'export'} it.`;
+  // The drawing for an export or a copy to take, or null once the reason for there being none
+  // has been said. Whoever asks has let the canvas catch up with the editor first.
+  function drawingToTake(copy) {
+    const svg = outEl.querySelector('svg');
+    if (drawingStale()) { toast(staleReason(copy), 'error'); return null; }
+    if (!svg || !diagram.w) { toast(copy ? 'Nothing to copy yet' : 'Nothing to export yet', 'error'); return null; }
+    return svg;
+  }
+  // The menu of the Export button says why its rows are off while the drawing is out of date.
+  function syncExportPop() {
+    updateExportMeta();
+    const stale = !canExport();
+    $('ex-note').hidden = !stale;
+    if (stale) $('ex-note').textContent = staleReason(false);
+    for (const row of $('pop-export').querySelectorAll('[data-cmd]')) row.disabled = stale;
+    // Opened while a change was on its way: the menu is set again once that has been drawn.
+    if (renderBehind()) caughtUp().then(() => { if (pop && pop.el === $('pop-export')) syncExportPop(); });
+  }
+
   function rasterize(markup, w, h, plan, background) {
     return new Promise((resolve, reject) => {
       const img = new Image();
@@ -8837,15 +8885,18 @@ ship: Ship {shape: oval}`
     }
   }
 
-  function exportSvg() {
-    const svg = outEl.querySelector('svg');
-    if (!svg || !diagram.w) { toast('Nothing to export yet', 'error'); return; }
+  async function exportSvg() {
+    if (renderBehind()) await caughtUp();
+    const svg = drawingToTake(false);
+    if (!svg) return;
     const name = baseName(state.fileName) + '.svg';
     download(new Blob([serializeSvg(svg, diagram.w, diagram.h, exportBackground())], { type: 'image/svg+xml;charset=utf-8' }), name);
     toast(`Exported ${name}`);
   }
 
   async function exportPng() {
+    if (renderBehind()) await caughtUp();
+    if (!drawingToTake(false)) return;
     try {
       const plan = pngPlan(diagram.w || 1, diagram.h || 1);
       const blob = await makePng();
@@ -8859,13 +8910,23 @@ ship: Ship {shape: oval}`
   }
 
   async function copyPng() {
-    if (!diagram.w) { toast('Nothing to copy yet', 'error'); return; }
     if (!navigator.clipboard || !window.ClipboardItem) { toast('This browser can’t copy images to the clipboard', 'error'); return; }
+    // The picture is handed over as a promise, so that the copy starts within the click that
+    // asked for it, whatever has still to be drawn first.
+    let refused = null;
+    const picture = (async () => {
+      if (renderBehind()) await caughtUp();
+      if (drawingStale()) throw new Error(staleReason(true));
+      if (!diagram.w) throw new Error('Nothing to copy yet');
+      return makePng();
+    })();
+    picture.catch((err) => { refused = err; });
     try {
-      await navigator.clipboard.write([new ClipboardItem({ 'image/png': makePng() })]);
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': picture })]);
       toast('Image copied');
     } catch (err) {
-      toast(err && err.name === 'NotAllowedError' ? 'Clipboard access was blocked' : (err && err.message) || 'Couldn’t copy the image', 'error');
+      const why = refused || err;
+      toast(!refused && err && err.name === 'NotAllowedError' ? 'Clipboard access was blocked' : (why && why.message) || 'Couldn’t copy the image', 'error');
     }
   }
 
@@ -8878,9 +8939,10 @@ ship: Ship {shape: oval}`
     }
   }
 
-  function copySvg() {
-    const svg = outEl.querySelector('svg');
-    if (!svg || !diagram.w) { toast('Nothing to copy yet', 'error'); return; }
+  async function copySvg() {
+    if (renderBehind()) await caughtUp();
+    const svg = drawingToTake(true);
+    if (!svg) return;
     copyText(serializeSvg(svg, diagram.w, diagram.h, exportBackground()), 'SVG markup copied');
   }
 
@@ -9463,10 +9525,10 @@ ship: Ship {shape: oval}`
     { id: 'file.umlToPlantuml', group: 'File', title: 'Convert the diagram to PlantUML', menu: 'Convert to PlantUML', sub: 'Opens the diagram shown of this UML model as PlantUML source', run: umlToPlantuml, when: docIsUml },
     { id: 'file.toMermaid', group: 'File', title: 'Convert to Mermaid', sub: 'Opens this page as a Mermaid flowchart', run: convertToMermaid, when: docIsDrawio },
 
-    { id: 'export.svg', group: 'Export', title: 'Download SVG', run: exportSvg },
-    { id: 'export.png', group: 'Export', title: 'Download PNG', run: exportPng },
-    { id: 'export.copyPng', group: 'Export', title: 'Copy diagram as image', menu: 'Copy as image', run: copyPng },
-    { id: 'export.copySvg', group: 'Export', title: 'Copy SVG markup', run: copySvg },
+    { id: 'export.svg', group: 'Export', title: 'Download SVG', run: exportSvg, enabled: canExport },
+    { id: 'export.png', group: 'Export', title: 'Download PNG', run: exportPng, enabled: canExport },
+    { id: 'export.copyPng', group: 'Export', title: 'Copy diagram as image', menu: 'Copy as image', run: copyPng, enabled: canExport },
+    { id: 'export.copySvg', group: 'Export', title: 'Copy SVG markup', run: copySvg, enabled: canExport },
     { id: 'export.copySource', group: 'Export', title: 'Copy source', run: () => copyText(code.value, 'Source copied') },
 
     // Undo and redo are the browser's own, so the editor can't tell whether there is anything to undo.
@@ -9850,7 +9912,7 @@ ship: Ship {shape: oval}`
     openMenuAt(e.clientX, e.clientY, canvasMenu, 'Canvas');
   });
 
-  bindPopover($('btn-export'), $('pop-export'), { align: 'end', beforeOpen: updateExportMeta });
+  bindPopover($('btn-export'), $('pop-export'), { align: 'end', beforeOpen: syncExportPop });
   bindPopover($('btn-text'), $('pop-text'), { align: 'end' });
   bindPopover($('btn-style'), stylePop, stylePopOptions);
   // A PlantUML theme is a line of the source. Writing it takes the keyboard to the editor, so the
