@@ -93,6 +93,7 @@ You need a current desktop browser. Each release is tested in Microsoft Edge. In
 - Sets [several versions of one architecture](#the-history-of-an-architecture) in a line: for every component and dependency the version in which it came in, changed and went, and for every rule the versions that break it. The versions are files that you name, [what git has of a file](#versions-from-git), or [a whole folder as it stood at each of its releases](#a-folder-over-time), read out of the repository in the page
 - Tells a component [at three levels](#occurrences-instances-and-logical-components), to switch between: every thing of a file by itself, a name once in each group that it is in, or a name once wherever it is. A database in three regions is three instances, or one logical database
 - [Converts to Mermaid](#converting-to-mermaid) what a file of any other kind holds, to go on with as code: a sequence, an entity relationship, a class or a state diagram where the file is one, with its messages, columns, members and states, and otherwise a flowchart of its components, their groups and their dependencies
+- [Converts a whole folder](#converting-a-folder) to Mermaid: every file of it that allograph reads, written under the path of its file into a folder that you choose or as one ZIP file, with a table of what each conversion kept, changed and lost
 - Exports a document as an [interchange file](#an-interchange-file) for another tool: its Mermaid, each component with its identity and where it is written, what the Mermaid kept, what was inferred and what is left open, as JSON
 - [Reports what a conversion kept](#what-a-conversion-kept): feature by feature, how much of the source is in the converted document as it was, how much is changed and how much is lost, with each thing that is changed or lost and the line of the source that writes it
 - A diagram pasted in its Markdown fence, as one copied out of a chat, a wiki or a README comes, is pasted without the fence. Markdown pasted as the whole text gives the diagram block in it, as opening a Markdown file does
@@ -169,6 +170,7 @@ An architecture is rarely one file: it is a folder of them, of many kinds and fr
   - Opened again, a folder is as it was left, with what was not saved. Where its file is another since, as one that a colleague sent, the settings of the file are taken, and it says that what was not saved here is left behind
   - The file is JSON with each setting as a list of lines, to read and to tell two versions of apart. A file that another hand wrote counts as saved where it holds the same
 - **Components** sets what every file of the folder says of one component side by side: see [A component across a folder](#a-component-across-a-folder)
+- **Convert**, in the list and under **File > Folder**, writes every file of the folder as a Mermaid diagram: see [Converting a folder](#converting-a-folder)
 - Nothing is uploaded: the folder is read in the page, as a single file is
 
 **Formats that are known and not drawn yet.** Of these, allograph says what the file is and reads what there is to read, so that the file is listed and found. A click on one shows what was read. Two of them can be [compared](#comparing-two-files) with another file: GraphML and GEXF.
@@ -998,6 +1000,32 @@ What it doesn't do:
   - Mermaid takes 50,000 characters unasked, and the class diagram of Eclipse's UML metamodel, with 258 classes, is 70,000. allograph now lets it take what the editor opens, and Mermaid draws those 258 classes in half a second
   - A PlantUML state with states inside it, and no way leading to it, lost them, and an arrow between a state and one inside it was read the wrong way round
 - It was not yet tried on a team's own files
+
+## Converting a folder
+
+A conversion is of the document in the editor. At the start of an engagement there are hundreds of documents: years of drawings and models, of which text is wanted that can be kept under version control. **Convert**, in a folder's list and as **File > Folder > Convert to Mermaid**, converts every file of the folder that allograph reads for what it holds, as [Convert to Mermaid](#converting-to-mermaid) converts one.
+
+- **A row to each diagram**: what it became, a flowchart, or a sequence, an entity relationship, a class or a state diagram where the file is one; what it is written as; how many components and dependencies it has; and how much of the file is kept, changed and lost
+- **What it kept is counted by reading it back**, as [after any conversion](#what-a-conversion-kept): the Mermaid that was written is read as any file is, and held against what the source holds. Nothing of it is taken on trust
+- **Each diagram of a Markdown file is a file of its own**, written under the name of the file and its number, as `README.2.mmd`
+- **A Mermaid file is taken as it is**, so that what is written is all of the folder
+- **A file keeps its path, and gets `.mmd` for its ending**: `docs/overview.vsdx` is written as `docs/overview.mmd`. Where two files would have one name, as a drawing beside the Mermaid file of its name, the later keeps its own ending before the new one: `docs/overview.puml.mmd`
+- **Into a folder** writes each diagram under its path in a folder that you choose, in Edge and Chrome. **Nothing is written into the folder that is converted**, or into a folder in it. A file that is there already is left as it is, and it says how many: **Replace those** writes over them
+- **As a ZIP file** saves all of them in one file, in every browser
+- Both hold what was converted as well, as `allograph.conversion.md` and `allograph.conversion.csv`: the table, and what it comes to
+- The table is searched and sorted, saved as CSV and copied as Markdown
+- A file that could not be converted is a row all the same, with why: one with nothing to convert, as a Gantt chart has nothing, or one that could not be read
+- [What counts](#a-folder-of-files) of the folder is what is converted
+
+What it doesn't do:
+
+- **Mermaid is all that it writes.** A whole folder is not converted to draw.io or to PlantUML
+- **A file with several pages or diagrams becomes one diagram** of all that it holds: the pages of a draw.io file, the views of a model. In the editor, a diagram of a model that is shown is converted by itself
+- A draw.io page that draw.io made from Mermaid is converted by what it holds here, and not from the Mermaid that it keeps, as it is in the editor
+- Where things stood and how they were drawn is not kept, as in any conversion to Mermaid
+- A folder is converted up to 300 files at a time, and it says how many more there are
+- What each file lost is counted, and not listed: every thing that is changed or lost stands in the report of one file, in the editor, after that file is converted
+- It was tried on a folder of nine diagrams of six kinds, which the tests carry. It was not yet tried on the folders of real projects
 
 ## What a conversion kept
 

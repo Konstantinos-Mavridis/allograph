@@ -482,6 +482,7 @@
         <button class="btn btn-soft" id="fold-profile" type="button" data-tip="What every file of the folder says of a component, side by side">Components…</button>
         <button class="btn btn-soft" id="fold-inventory" type="button" data-tip="Every component, dependency and file of the folder, as tables">Inventory…</button>
         <button class="btn btn-soft" id="fold-history" type="button" data-tip="Several versions of one architecture, and where each component came in, changed and went">History…</button>
+        <button class="btn btn-soft" id="fold-convert" type="button" data-tip="Every file of the folder that allograph reads, as a Mermaid diagram, with what each conversion kept">Convert…</button>
         <button class="btn btn-soft" id="fold-compare" type="button">Compare…</button>
         <button class="btn btn-soft" id="fold-other" type="button">Open another…</button>
         <button class="icon-btn" id="fold-close" type="button" aria-label="Close the list"><svg class="ic"><use href="#i-x"/></svg></button>
@@ -645,6 +646,32 @@
     </div>
   </div>
 
+  <!-- Every file of a folder that allograph reads, as a Mermaid diagram: to write into a folder or as a ZIP file, with what each conversion kept -->
+  <div class="modal center" id="modal-batch" hidden>
+    <div class="gallery inventory batch" role="dialog" aria-modal="true" aria-labelledby="batch-heading" aria-describedby="batch-lead">
+      <div class="gallery-head">
+        <div class="grow">
+          <h2 id="batch-heading">Convert a folder</h2>
+          <p id="batch-lead"></p>
+        </div>
+        <label class="field">
+          <svg class="ic ic-sm"><use href="#i-search"/></svg>
+          <input id="batch-search" type="text" placeholder="Search the table" autocomplete="off" spellcheck="false" aria-label="Search the table">
+        </label>
+        <button class="btn btn-soft" id="batch-csv" type="button" disabled data-tip="The table as it is searched and sorted, for a spreadsheet">Save CSV</button>
+        <button class="btn btn-soft" id="batch-copy" type="button" disabled>Copy as Markdown</button>
+        <button class="icon-btn" id="batch-close" type="button" aria-label="Close the conversion"><svg class="ic"><use href="#i-x"/></svg></button>
+      </div>
+      <div class="cmp-level batch-out">
+        <span id="batch-out-label">Write the diagrams</span>
+        <button class="btn btn-soft" id="batch-folder" type="button" disabled data-tip="Each diagram under the path that its file has, in a folder that you choose: never the one that is converted">Into a folder…</button>
+        <button class="btn btn-soft" id="batch-zip" type="button" disabled data-tip="All of them in one ZIP file, with what was converted">As a ZIP file</button>
+        <span class="batch-said" id="batch-said" aria-live="polite"></span>
+        <button class="btn btn-soft" id="batch-replace" type="button" hidden data-tip="Write over the files that were there already">Replace those</button>
+      </div>
+      <div class="inv-result" id="batch-result" aria-live="polite"></div>
+    </div>
+  </div>
   <!-- Several versions of one architecture, in order: where each component and dependency came in, changed and went -->
   <div class="modal center" id="modal-history" hidden>
     <div class="gallery inventory history" role="dialog" aria-modal="true" aria-labelledby="hist-heading" aria-describedby="hist-lead">

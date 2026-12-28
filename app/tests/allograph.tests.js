@@ -6738,6 +6738,151 @@
   });
 
   /* ============================================================
+     CONVERT A FOLDER: every file that allograph reads, as Mermaid
+     ============================================================ */
+  // A shop in six kinds of file: with one that is Mermaid already, one with nothing to convert,
+  // two diagrams in a README, and a file that allograph does not read.
+  const shopOfKinds = () => diskFolder('shop',
+    diskFolder('docs', diskFile('overview.mmd', 'flowchart LR\n  web[Web] --> api[API]\n  api --> db[(DB)]\n'), diskFile('overview.puml', '@startuml\n[Web] --> [API]\n[API] --> [Queue]\n@enduml\n'),
+      diskFile('checkout.puml', '@startuml\nactor Customer\nCustomer -> Web: order\nWeb -> API: POST /orders\nAPI --> Web: 201\n@enduml\n'), diskFile('plan.puml', '@startgantt\n[Design] lasts 5 days\n@endgantt\n')),
+    diskFolder('deploy', diskFile('compose.yaml', 'services:\n  web:\n    image: nginx:1.27\n    depends_on: [api]\n  api:\n    image: shop/api:2.0\n    depends_on: [db]\n  db:\n    image: postgres:16\n')),
+    diskFolder('data', diskFile('shop.dbml', 'Table orders {\n  id int [pk]\n  customer_id int [ref: > customers.id]\n}\nTable customers {\n  id int [pk]\n  name varchar\n}\n'), diskFile('overview.dot', 'digraph shop { web -> api; api -> db }\n')),
+    diskFile('README.md', '# Shop\n\n```mermaid\nflowchart LR\n  customer((Customer)) --> web[Web]\n```\n\nAnd as it runs:\n\n```plantuml\n@startuml\n[Web] --> [Mail]\n@enduml\n```\n'),
+    diskFile('notes.txt', 'notes\n'));
+  // A folder to write into, kept in the page: what was written is in `held`, by its path.
+  function writtenFolder(name, held = new Map()) {
+    const gone = () => Object.assign(new Error('A requested file or directory could not be found.'), { name: 'NotFoundError' });
+    const dirOf = (prefix, called) => ({
+      kind: 'directory', name: called,
+      getDirectoryHandle: async (part, options) => { if (!(options && options.create) && ![...held.keys()].some((path) => path.startsWith(`${prefix}${part}/`))) throw gone(); return dirOf(`${prefix}${part}/`, part); },
+      getFileHandle: async (part, options) => {
+        const path = `${prefix}${part}`;
+        if (!held.has(path) && !(options && options.create)) throw gone();
+        return { kind: 'file', name: part, createWritable: async () => { const parts = []; return { write: async (data) => { parts.push(data); }, close: async () => { held.set(path, await new Blob(parts).text()); } }; } };
+      },
+      isSameEntry: async function isSameEntry(other) { return other === this; },
+      resolve: async () => null
+    });
+    return { top: dirOf('', name), held };
+  }
+  // The files of a ZIP file, each by its path with its text: read by the list at its end, as a program that unpacks it does.
+  async function unzipped(blob) {
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    const view = new DataView(bytes.buffer);
+    const end = bytes.length - 22;
+    ok(view.getUint32(0, true) === 0x04034b50 && view.getUint32(end, true) === 0x06054b50, 'it does not start and end as a ZIP file does');
+    const files = new Map();
+    let at = view.getUint32(end + 16, true);
+    for (let n = view.getUint16(end + 10, true); n > 0; n--) {
+      ok(view.getUint32(at, true) === 0x02014b50, 'the list of the ZIP file is broken');
+      const [method, packed, size, named, local] = [view.getUint16(at + 10, true), view.getUint32(at + 20, true), view.getUint32(at + 24, true), view.getUint16(at + 28, true), view.getUint32(at + 42, true)];
+      const name = new TextDecoder().decode(bytes.subarray(at + 46, at + 46 + named));
+      const from = local + 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true);
+      const data = bytes.subarray(from, from + packed);
+      const plain = method === 8 ? new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer()) : data;
+      equal([method === 8 || method === 0, plain.length], [true, size], `how ${name} is kept`);
+      files.set(name, new TextDecoder().decode(plain));
+      at += 46 + named + view.getUint16(at + 30, true) + view.getUint16(at + 32, true);
+    }
+    return files;
+  }
+  const convertedRows = () => [...document.querySelectorAll('#batch-result tbody tr')].map((row) => [...row.children].map((cell) => cell.textContent.trim()));
+  const convertedSaid = () => { const sum = document.querySelector('#batch-result .cmp-sum'); return sum ? sum.textContent : ''; };
+  const converted = () => until(() => isOpen('modal-batch') && document.querySelector('#batch-result .inv-table, #batch-result .tpl-none') && convertedSaid() && !/^Converting/.test(convertedSaid()), 'the folder to be converted', 90000);
+  const COMPOSE_AS_MERMAID = '%% deploy/compose.yaml, as a flowchart: what the file holds, written by allograph.\n%% Docker Compose file: 3 components, 2 dependencies. Where they stood and how they were drawn is not kept.\nflowchart LR\n  web("web")\n  api("api")\n  db("db")\n  web --> api\n  api --> db\n';
+  const CONVERTED_PATHS = ['data/overview.mmd', 'data/shop.mmd', 'deploy/compose.mmd', 'docs/checkout.mmd', 'docs/overview.mmd', 'docs/overview.puml.mmd', 'README.1.mmd', 'README.2.mmd', 'allograph.conversion.md', 'allograph.conversion.csv'];
+  test('Convert: a whole folder to Mermaid, with what each file kept', {}, async (check) => {
+    await ready();
+    const top = shopOfKinds();
+    top.isSameEntry = async function isSameEntry(other) { return other === this; };
+    window.showDirectoryPicker = async () => top;
+    key('o', { altKey: true, code: 'KeyO' });
+    await folderRead();
+    await check('every file that allograph reads is converted, each diagram of a Markdown file by itself, and what each kept is counted', async () => {
+      $('fold-convert').click();
+      await converted();
+      equal([$('batch-lead').textContent, convertedSaid()], ['The files of shop, each as a Mermaid diagram',
+        '9 diagrams of 8 files of shop: 6 converted to Mermaid (4 as a flowchart, 1 as an entity relationship diagram, 1 as a sequence diagram), 2 Mermaid already and 1 not converted. Of 34 things counted in what was converted, 31 are kept as they were, and 3 are lost.'], 'what it says first');
+      equal(convertedRows(), [
+        ['data/overview.dotas data/overview.mmd', 'Graphviz', 'a flowchart', '3', '2', '5', '0', '0', ''],
+        ['data/shop.dbmlas data/shop.mmd', 'DBML', 'an entity relationship diagram', '2', '1', '7', '0', '0', ''],
+        ['deploy/compose.yamlas deploy/compose.mmd', 'Compose', 'a flowchart', '3', '2', '5', '0', '3', ''],
+        ['docs/checkout.pumlas docs/checkout.mmd', 'PlantUML', 'a sequence diagram', '3', '3', '6', '0', '0', ''],
+        ['docs/overview.mmdas docs/overview.mmd', 'Mermaid', 'as it is', '', '', '', '', '', ''],
+        ['docs/overview.pumlas docs/overview.puml.mmd', 'PlantUML', 'a flowchart', '3', '2', '5', '0', '0', ''],
+        ['docs/plan.puml', 'PlantUML', 'not converted', '', '', '', '', '', 'Nothing in it to convert: PlantUML marked no thing in its drawing of this diagram: there are no components and dependencies.'],
+        ['README.md \u00b7 diagram 1 of 2as README.1.mmd', 'Mermaid', 'as it is', '', '', '', '', '', ''],
+        ['README.md \u00b7 diagram 2 of 2as README.2.mmd', 'PlantUML', 'a flowchart', '2', '1', '3', '0', '0', '']
+      ], 'a row to each diagram: what it became, what it is written as, and what it kept. A file beside a Mermaid file of its name keeps its own ending');
+      equal([...document.querySelectorAll('#batch-result .cmp-note')].map((note) => note.textContent), [
+        'Where things stood and how they were drawn is not kept, and a file with several pages or diagrams becomes one diagram of all that it holds.',
+        '1 other file of the folder is of no kind that allograph reads for what it holds, and is not listed.'], 'what stands under the table');
+    });
+    await check('the table is searched and sorted, and taken along as CSV and as Markdown', async () => {
+      $('batch-search').value = 'plantuml flowchart';
+      $('batch-search').dispatchEvent(new Event('input', { bubbles: true }));
+      await until(() => convertedRows().length === 2, 'the search');
+      equal([convertedRows().map((row) => row[0]), document.querySelector('#batch-result .cmp-note').textContent], [['docs/overview.pumlas docs/overview.puml.mmd', 'README.md \u00b7 diagram 2 of 2as README.2.mmd'], '2 of 9 rows match the search.'], 'the rows that have both words');
+      $('batch-search').value = '';
+      $('batch-search').dispatchEvent(new Event('input', { bubbles: true }));
+      await until(() => convertedRows().length === 9, 'all the rows again');
+      document.querySelector('#batch-result th button[data-sort="lost"]').click();
+      document.querySelector('#batch-result th button[data-sort="lost"]').click();
+      equal(convertedRows()[0].slice(0, 2), ['deploy/compose.yamlas deploy/compose.mmd', 'Compose'], 'the file that lost the most, first');
+      document.querySelector('#batch-result th button[data-sort="file"]').click();
+      const csv = await output(() => $('batch-csv').click(), 'the CSV');
+      equal([csv.name, csv.text.replace(/^\ufeff/, '').split('\r\n').slice(0, 3)], ['shop-conversion.csv', ['File,Kind,As Mermaid,Written as,Components,Dependencies,Kept,Changed,Lost,Note',
+        'data/overview.dot,Graphviz,a flowchart,data/overview.mmd,3,2,5,0,0,', 'data/shop.dbml,DBML,an entity relationship diagram,data/shop.mmd,2,1,7,0,0,']], 'the CSV, with what each is written as in a column of its own');
+      const copied = (await output(() => $('batch-copy').click(), 'the Markdown')).text;
+      ok(copied.startsWith('# shop, converted to Mermaid\n\n9 diagrams of 8 files of shop: ') && copied.includes('| deploy/compose.yaml | Compose | a flowchart | deploy/compose.mmd | 3 | 2 | 5 | 0 | 3 |  |'), `the Markdown is ${show(copied.slice(0, 400))}`);
+    });
+    await check('as a ZIP file: every diagram under the path of its file, with what was converted', async () => {
+      const zip = await output(() => $('batch-zip').click(), 'the ZIP file');
+      const files = await unzipped(zip.blob);
+      equal([zip.name, [...files.keys()], files.get('deploy/compose.mmd'), files.get('docs/overview.mmd')], ['shop-mermaid.zip', CONVERTED_PATHS, COMPOSE_AS_MERMAID, 'flowchart LR\n  web[Web] --> api[API]\n  api --> db[(DB)]\n'],
+        'the files of the ZIP file, one that was converted, and the Mermaid file as it is');
+      ok(files.get('allograph.conversion.md').startsWith('# shop, converted to Mermaid\n') && files.get('allograph.conversion.csv').includes('docs/plan.puml,PlantUML,not converted,'), 'what was converted is not in it, as Markdown and as CSV');
+      equal($('batch-said').textContent, 'Saved shop-mermaid.zip, with 8 diagrams and what was converted', 'what the window says of it');
+    });
+    await check('into a folder of your choice: a file that is there is left until it is said to be replaced, and the folder that is converted is refused', async () => {
+      const out = writtenFolder('converted', new Map([['docs/checkout.mmd', 'mine, and not to be written over\n']]));
+      let asked = null;
+      window.showDirectoryPicker = async (options) => { asked = options; return out.top; };
+      $('batch-folder').click();
+      await until(() => /^Wrote /.test($('batch-said').textContent), 'the folder to be written');
+      equal([asked, $('batch-said').textContent, $('batch-replace').hidden, [...out.held.keys()].sort(), out.held.get('docs/checkout.mmd'), out.held.get('deploy/compose.mmd')],
+        [{ mode: 'readwrite', id: 'allograph-converted' }, 'Wrote 9 files into converted. 1 file was there already, and was left as it is', false, CONVERTED_PATHS.slice().sort(), 'mine, and not to be written over\n', COMPOSE_AS_MERMAID],
+        'what was asked of the browser, what was written, and the file that was there');
+      $('batch-replace').click();
+      await until(() => $('batch-replace').hidden && /^Wrote 10 /.test($('batch-said').textContent), 'the file to be replaced');
+      equal([$('batch-said').textContent, out.held.get('docs/checkout.mmd').split('\n')[2]], ['Wrote 10 files into converted', 'sequenceDiagram'], 'after it was said to be replaced');
+      window.showDirectoryPicker = async () => top;
+      clearToasts();
+      $('batch-folder').click();
+      await said(/^Choose a folder that is not shop: nothing is written into the folder that is converted$/);
+      $('batch-close').click();
+      await until(() => !isOpen('modal-batch'), 'the window to close');
+    });
+    await check('the command opens it, and a folder with nothing to convert says so', async () => {
+      await command('Convert the folder to Mermaid\u2026');
+      await converted();
+      equal(convertedRows().length, 9, 'the rows, by the command');
+      $('batch-close').click();
+      await until(() => !isOpen('modal-batch'), 'the window to close');
+      await command('Close the folder');
+      window.showDirectoryPicker = async () => diskFolder('papers', diskFile('notes.txt', 'notes\n'), diskFile('letter.md', '# A letter\n\nNo diagram in it.\n'));
+      key('o', { altKey: true, code: 'KeyO' });
+      await folderRead();
+      $('fold-convert').click();
+      await until(() => isOpen('modal-batch') && /nothing to convert/.test($('batch-result').textContent), 'the folder to be read');
+      equal([$('batch-result').textContent.trim(), $('batch-zip').disabled, $('batch-folder').disabled, $('batch-csv').disabled], ['papers has no file that allograph reads for what it holds: there is nothing to convert.', true, true, true], 'a folder with nothing to convert');
+      $('batch-close').click();
+      await until(() => !isOpen('modal-batch'), 'the window to close');
+      await command('Close the folder');
+    });
+  });
+
+  /* ============================================================
      NEW: an empty document of the kind that was chosen, with an example that is only suggested
      ============================================================ */
   // What a new document shows of the example it suggests: the faded lines in the editor, the line

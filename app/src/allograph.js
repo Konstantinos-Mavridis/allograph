@@ -26762,6 +26762,357 @@ components:
   $('fold-history').addEventListener('click', () => openHistory(true));
 
   /* ============================================================
+     CONVERT A FOLDER — every file that allograph reads, as Mermaid
+     ============================================================ */
+  /* A conversion is of the document in the editor. At the start of an engagement there are not
+     one but hundreds: years of drawings and models, of which text that can be kept under
+     version control is wanted. Here every file of the folder that allograph reads for what it
+     holds is converted, as Convert to Mermaid converts one, each diagram of a Markdown file as
+     a file of its own. What was converted is read back, as after a conversion, and a table says
+     of each file what it became and how much of it was kept, changed and lost.
+
+     The result is written where the user says: into a folder of their choice, under the paths
+     that the files have, or as one ZIP file. Nothing is written into the folder that is
+     converted, and a file that is there already is replaced only when that is said. */
+  const batchModal = $('modal-batch');
+  const batchResult = $('batch-result');
+  const batchSearch = $('batch-search');
+  const BATCH_ROWS_MOST = 1000;                // the most rows that the window lists: all of them are saved
+  const BATCH_REPORT = 'allograph.conversion';   // what says what was converted is written under this name, as .md and as .csv
+  /* `rows`: one to each file or diagram, { file, path, kind, out, text, as, things, lines, kept,
+     changed, lost, counted, state, why }: `state` is 'made' for one that was converted, 'same'
+     for one that is Mermaid already and 'none' for one that could not be, with `why`. `out` is
+     the path that it is written under, and `counted` whether what it kept could be counted.
+     `there`: the folder that was written into, with the files that were there already and
+     were left. */
+  const batch = { rows: [], of: '', turn: 0, reading: false, done: 0, total: 0, left: 0, others: 0, sort: ['file', 1], writing: false, wrote: '', there: null, breath: 0 };
+  const hideBatch = () => { batch.turn++; batch.reading = false; closeModal(batchModal); };
+
+  /* The name that a converted file is written under: its own with .mmd for its ending, in its
+     own folder. A diagram of a Markdown file has its number, and where two files would have
+     one name, as overview.vsdx beside overview.drawio, the later keeps its own ending before
+     the new one: overview.drawio.mmd. `taken`: the names that are given already. */
+  function batchOut(path, part, taken) {
+    const at = path.lastIndexOf('/') + 1;
+    const safe = (text) => text.replace(/[<>:"|?*\\\u0000-\u001f]/g, '_');
+    const [dir, name] = [path.slice(0, at), safe(path.slice(at))];
+    const n = (/diagram (\d+) of/.exec(part) || [])[1];
+    const tail = `${n ? `.${n}` : ''}.mmd`;
+    let out = `${dir}${baseName(name)}${tail}`;
+    if (taken.has(out.toLowerCase())) out = `${dir}${name}${tail}`;
+    for (let i = 2; taken.has(out.toLowerCase()); i++) out = `${dir}${name}${n ? `.${n}` : ''}.${i}.mmd`;
+    taken.add(out.toLowerCase());
+    return out;
+  }
+
+  // What a file of the folder becomes: a row to each diagram that it holds.
+  async function batchOf(entry, taken) {
+    const blank = (part, kind) => ({ file: `${entry.path}${part}`, path: entry.path, kind, out: '', text: '', as: '', things: 0, lines: 0, kept: 0, changed: 0, lost: 0, counted: false, state: 'none', why: '' });
+    let sources;
+    try { sources = await profileSources(entry); } catch (err) { return [{ ...blank('', entry.kind), why: readError(err) }]; }
+    if (!sources.length) return [{ ...blank('', entry.kind), why: 'Nothing in it to convert' }];
+    const rows = [];
+    for (const held of sources) {
+      const row = blank(held.part, held.kind);
+      rows.push(row);
+      try {
+        // A Mermaid diagram is what the others become: it is taken as it is, so that what is written is all of the folder.
+        if (held.kind === 'mermaid') {
+          Object.assign(row, { state: 'same', text: held.text.endsWith('\n') ? held.text : `${held.text}\n`, out: held.part ? batchOut(entry.path, held.part, taken) : entry.path });
+          continue;
+        }
+        if (!canCompare(held.kind)) throw new Error('Not a kind of file that is read for what it holds.');
+        if (needsYaml(held.kind)) await loadYaml();
+        const raw = await structureOf(held.kind, held.text, held.file, entry.name);
+        const made = structureAsMermaid(raw, row.file, held.kind);
+        if (!made.things) throw Object.assign(new Error('It names nothing that a diagram could show.'), { nothing: true });
+        Object.assign(row, { state: 'made', text: made.text, as: made.as, things: made.things, lines: made.lines, out: batchOut(entry.path, held.part, taken) });
+        // What it kept, by reading it back as any file is read: nothing of that is taken on trust.
+        try {
+          const read = Object.assign(settle(raw, 'occurrence', true), { kind: held.kind });
+          const back = Object.assign(settle(await structureOf('mermaid', made.text), 'occurrence', true), { kind: 'mermaid' });
+          const holds = fidelityOf(read, back, { name: row.file, kind: held.kind, text: held.text || '' }, { name: row.out, kind: 'mermaid', text: made.text }, false).features.filter((one) => !one.looks);
+          const sum = (what) => holds.reduce((n, one) => n + fidelityCount(one, what), 0);
+          Object.assign(row, { counted: true, kept: holds.reduce((n, one) => n + one.kept, 0), changed: sum('changed'), lost: sum('lost') });
+        } catch (err) { row.why = `What it kept could not be counted: ${readError(err)}`; }
+      } catch (err) {
+        row.why = err && err.nothing ? `Nothing in it to convert: ${readError(err)}` : readError(err);
+      }
+    }
+    return rows;
+  }
+
+  // Reads and converts the files of the folder, one after another, and lists them as they come.
+  async function runBatch() {
+    const turn = ++batch.turn;
+    Object.assign(batch, { rows: [], of: folder.name, reading: true, done: 0, total: 0, left: 0, others: 0, wrote: '', there: null, breath: performance.now() });
+    renderBatch();
+    // The folder may still be listing its files: what a file is, is known only then.
+    while (folder.reading && turn === batch.turn) await new Promise((next) => setTimeout(next, 120));
+    if (turn !== batch.turn) return;
+    const all = folder.files.filter((entry) => entry.kind && canPick(entry) && entry.path !== DECISIONS_FILE && entry.path !== SETTINGS_FILE);
+    const mine = all.slice(0, PROFILE_FILES_MOST);
+    Object.assign(batch, { total: mine.length, left: all.length - mine.length, others: folder.files.length - all.length });
+    // A Mermaid file keeps its own name, whatever another file would be written as.
+    const taken = new Set(mine.filter((entry) => entry.kind === 'mermaid').map((entry) => entry.path.toLowerCase()));
+    for (const entry of mine) {
+      const rows = await batchOf(entry, taken);
+      if (turn !== batch.turn) return;
+      batch.rows.push(...rows);
+      batch.done++;
+      // The page is given a moment where converting has held it for a while, and the list moves on.
+      if (performance.now() - batch.breath > 120) { renderBatch(); await new Promise((next) => setTimeout(next)); batch.breath = performance.now(); if (turn !== batch.turn) return; }
+    }
+    batch.reading = false;
+    renderBatch();
+  }
+
+  const BATCH_COLUMNS = [
+    { id: 'file', title: 'File', value: (row) => row.file },
+    { id: 'kind', title: 'Kind', value: (row) => kindChip(row.kind) },
+    { id: 'as', title: 'As Mermaid', value: (row) => (row.state === 'made' ? row.as : row.state === 'same' ? 'as it is' : 'not converted') },
+    { id: 'out', title: 'Written as', value: (row) => row.out },
+    { id: 'things', title: 'Components', numeric: true, value: (row) => (row.state === 'made' ? row.things : '') },
+    { id: 'lines', title: 'Dependencies', numeric: true, value: (row) => (row.state === 'made' ? row.lines : '') },
+    { id: 'kept', title: 'Kept', numeric: true, value: (row) => (row.counted ? row.kept : '') },
+    { id: 'changed', title: 'Changed', numeric: true, value: (row) => (row.counted ? row.changed : '') },
+    { id: 'lost', title: 'Lost', numeric: true, value: (row) => (row.counted ? row.lost : '') },
+    { id: 'why', title: 'Note', value: (row) => row.why }
+  ];
+  // The rows as they are searched and sorted. `all`: every row, as what is written has them.
+  function batchRows(all = false) {
+    const words = all ? [] : batchSearch.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const rows = batch.rows.filter((row) => { const hay = BATCH_COLUMNS.map((column) => column.value(row)).join('\n').toLowerCase(); return words.every((word) => hay.includes(word)); });
+    const [by, turn] = all ? ['file', 1] : batch.sort;
+    const column = BATCH_COLUMNS.find((one) => one.id === by) || BATCH_COLUMNS[0];
+    return rows.sort((x, y) => { const [a, b] = [column.value(x), column.value(y)]; return turn * (column.numeric ? (Number(a) || 0) - (Number(b) || 0) : pathOrder.compare(String(a), String(b))) || pathOrder.compare(x.file, y.file); });
+  }
+  // What it comes to, in a sentence or two.
+  function batchSummary() {
+    const of = (state) => batch.rows.filter((row) => row.state === state);
+    const [made, same, none] = [of('made'), of('same'), of('none')];
+    const as = new Map();
+    for (const row of made) as.set(row.as, (as.get(row.as) || 0) + 1);
+    const kinds = [...as].sort((x, y) => y[1] - x[1]).map(([what, n]) => `${n} as ${what}`);
+    const counted = made.filter((row) => row.counted);
+    const [kept, changed, lost] = ['kept', 'changed', 'lost'].map((what) => counted.reduce((n, row) => n + row[what], 0));
+    // "4 converted to Mermaid (3 as a flowchart, 1 as a sequence diagram), 1 Mermaid already and 1 not converted."
+    const parts = [
+      `${made.length} converted to Mermaid${kinds.length > 1 ? ` (${kinds.join(', ')})` : kinds.length ? ` (${made.length === 1 ? '' : 'all '}${kinds[0].replace(/^\d+ /, '')})` : ''}`,
+      same.length ? `${same.length} Mermaid already` : '', none.length ? `${none.length} not converted` : ''
+    ].filter(Boolean);
+    const first = `${plural(batch.rows.length, 'diagram')} of ${plural(new Set(batch.rows.map((row) => row.path)).size, 'file')} of ${batch.of}: ${parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0]}.`;
+    const second = counted.length ? ` Of ${plural(kept + changed + lost, 'thing')} counted in what was converted, ${kept} ${kept === 1 ? 'is' : 'are'} kept as ${kept === 1 ? 'it was' : 'they were'}${changed ? `, ${changed} changed` : ''}${lost ? `, and ${lost === 1 ? '1 is' : `${lost} are`} lost` : ''}.` : '';
+    return first + second;
+  }
+  // What stands under the table: what was not converted, and what a conversion does not keep.
+  function batchNotes() {
+    return [
+      batch.rows.some((row) => row.state === 'made') ? 'Where things stood and how they were drawn is not kept, and a file with several pages or diagrams becomes one diagram of all that it holds.' : '',
+      batch.left ? `${plural(batch.left, 'more file')} ${batch.left === 1 ? 'was' : 'were'} not converted: a folder is converted up to ${PROFILE_FILES_MOST} files at a time, and What counts makes room for the others.` : '',
+      folder.out.length ? `${folderOutSaid()} ${folder.out.length === 1 ? 'is' : 'are'} left out of what counts of the folder, and ${folder.out.length === 1 ? 'is' : 'are'} not converted.` : '',
+      batch.others ? `${plural(batch.others, 'other file')} of the folder ${batch.others === 1 ? 'is' : 'are'} of no kind that allograph reads for what it holds, and ${batch.others === 1 ? 'is' : 'are'} not listed.` : ''
+    ].filter(Boolean);
+  }
+  function batchCsv(all = false) {
+    return `\ufeff${[BATCH_COLUMNS.map((column) => column.title), ...batchRows(all).map((row) => BATCH_COLUMNS.map((column) => column.value(row)))].map((cells) => cells.map(csvCell).join(',')).join('\r\n')}\r\n`;
+  }
+  function batchMarkdown(all = false) {
+    const cell = (text) => String(text).replace(/\|/g, '\\|').replace(/\s*\n\s*/g, ' ');
+    return [
+      `# ${batch.of}, converted to Mermaid`, '', batchSummary(), '',
+      `| ${BATCH_COLUMNS.map((column) => cell(column.title)).join(' | ')} |`, `| ${BATCH_COLUMNS.map((column) => (column.numeric ? '---:' : '---')).join(' | ')} |`,
+      ...batchRows(all).map((row) => `| ${BATCH_COLUMNS.map((column) => cell(column.value(row))).join(' | ')} |`),
+      ...batchNotes().flatMap((note) => ['', note])
+    ].join('\n') + '\n';
+  }
+
+  function renderBatch() {
+    $('batch-lead').textContent = `The files of ${batch.of}, each as a Mermaid diagram`;
+    const ready = !batch.reading && batch.rows.length > 0;
+    const some = ready && batch.rows.some((row) => row.text);
+    $('batch-csv').disabled = !ready;
+    $('batch-copy').disabled = !ready;
+    $('batch-zip').disabled = !some || batch.writing;
+    $('batch-folder').disabled = !some || batch.writing;
+    $('batch-folder').hidden = typeof window.showDirectoryPicker !== 'function';
+    $('batch-said').textContent = batch.writing ? 'Writing\u2026' : batch.wrote;
+    $('batch-replace').hidden = !batch.there || batch.writing;
+    if (batch.reading && !batch.rows.length) {
+      batchResult.innerHTML = `<div class="tpl-none">Converting the files of the folder\u2026${batch.total ? ` ${batch.done} of ${batch.total}` : ''}</div>`;
+      return;
+    }
+    if (!batch.rows.length) {
+      batchResult.innerHTML = `<div class="tpl-none">${esc(`${batch.of} has no file that allograph reads for what it holds: there is nothing to convert.`)}</div>`;
+      return;
+    }
+    const rows = batchRows();
+    const shown = rows.slice(0, BATCH_ROWS_MOST);
+    const [by, turn] = batch.sort;
+    // What a file is written as stands under its name: a column of its own is for what is saved.
+    const columns = BATCH_COLUMNS.filter((column) => column.id !== 'out');
+    batchResult.innerHTML = `<p class="cmp-sum">${esc(batch.reading ? `Converting the files of the folder\u2026 ${batch.done} of ${batch.total}` : batchSummary())}</p>`
+      + (rows.length ? `<table class="inv-table batch-table"><thead><tr>${columns.map((column) => `<th scope="col"${column.numeric ? ' class="is-number"' : ''} aria-sort="${column.id === by ? (turn > 0 ? 'ascending' : 'descending') : 'none'}">`
+        + `<button type="button" data-sort="${column.id}">${esc(column.title)}${column.id === by ? `<span aria-hidden="true">${turn > 0 ? ' \u25b2' : ' \u25bc'}</span>` : ''}</button></th>`).join('')}</tr></thead>`
+        + `<tbody>${shown.map((row) => `<tr${row.state === 'none' ? ' class="is-off"' : ''}>${columns.map((column) => `<td${column.numeric ? ' class="is-number"' : ''}>${column.id === 'file' ? `<b>${esc(row.file)}</b>${row.out ? `<i>as ${esc(row.out)}</i>` : ''}` : esc(String(column.value(row)))}</td>`).join('')}</tr>`).join('')}</tbody></table>`
+        : '<div class="tpl-none">No file matches the search.</div>')
+      + (rows.length < batch.rows.length ? `<p class="cmp-note">${rows.length} of ${plural(batch.rows.length, 'row')} ${rows.length === 1 ? 'matches' : 'match'} the search.</p>` : '')
+      + (rows.length > shown.length ? `<p class="cmp-note">${rows.length - shown.length} more ${rows.length - shown.length === 1 ? 'row is' : 'rows are'} not listed here: the window lists ${BATCH_ROWS_MOST}, and what is saved has all of them.</p>` : '')
+      + (batch.reading ? '' : batchNotes().map((note) => `<p class="cmp-note">${esc(note)}</p>`).join(''));
+  }
+
+  /* ----- what is written ----- */
+  // Each diagram under its name, and what was converted, as Markdown and as CSV: [{ path, text }].
+  const batchFiles = () => [
+    ...batch.rows.filter((row) => row.text).map((row) => ({ path: row.out, text: row.text })),
+    { path: `${BATCH_REPORT}.md`, text: batchMarkdown(true) }, { path: `${BATCH_REPORT}.csv`, text: batchCsv(true) }
+  ];
+
+  // The sum that a ZIP file keeps of each of its files, to tell that it is whole.
+  const CRC_TABLE = (() => { const table = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; table[n] = c >>> 0; } return table; })();
+  const crc32 = (bytes) => { let c = 0xffffffff; for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+  /* A ZIP file of texts, [{ path, text }]: each packed where the browser can pack and that
+     makes it smaller, and stored as it is else. Names are UTF-8, and says so. */
+  async function zipOf(files) {
+    const encoder = new TextEncoder();
+    const now = new Date();
+    const time = (now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1);
+    const date = (Math.max(0, now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate();
+    const [parts, central] = [[], []];
+    let offset = 0;
+    for (const file of files) {
+      const name = encoder.encode(file.path);
+      const data = encoder.encode(file.text);
+      let [packed, method] = [data, 0];
+      if (typeof CompressionStream === 'function' && data.length > 64) {
+        try {
+          const made = new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer());
+          if (made.length < data.length) [packed, method] = [made, 8];
+        } catch (_) { /* stored as it is */ }
+      }
+      const crc = crc32(data);
+      // What each of the two records says of a file is the same: version, flags, method, time, date, sum and the two sizes.
+      const said = (view, at) => { view.setUint16(at, 20, true); view.setUint16(at + 2, 0x0800, true); view.setUint16(at + 4, method, true); view.setUint16(at + 6, time, true); view.setUint16(at + 8, date, true); view.setUint32(at + 10, crc, true); view.setUint32(at + 14, packed.length, true); view.setUint32(at + 18, data.length, true); view.setUint16(at + 22, name.length, true); };
+      const local = new DataView(new ArrayBuffer(30));
+      local.setUint32(0, 0x04034b50, true);
+      said(local, 4);
+      parts.push(local.buffer, name, packed);
+      const entry = new DataView(new ArrayBuffer(46));
+      entry.setUint32(0, 0x02014b50, true);
+      entry.setUint16(4, 20, true);
+      said(entry, 6);
+      entry.setUint32(42, offset, true);
+      central.push(entry.buffer, name);
+      offset += 30 + name.length + packed.length;
+    }
+    const size = central.reduce((n, part) => n + part.byteLength, 0);
+    const end = new DataView(new ArrayBuffer(22));
+    end.setUint32(0, 0x06054b50, true);
+    end.setUint16(8, files.length, true);
+    end.setUint16(10, files.length, true);
+    end.setUint32(12, size, true);
+    end.setUint32(16, offset, true);
+    return new Blob([...parts, ...central, end.buffer], { type: 'application/zip' });
+  }
+  async function saveBatchZip() {
+    if (batch.reading || batch.writing || !batch.rows.some((row) => row.text)) return;
+    batch.writing = true;
+    renderBatch();
+    try {
+      const files = batchFiles();
+      const name = `${batch.of.replace(/[<>:"|?*\\/\u0000-\u001f]/g, '_')}-mermaid.zip`;
+      download(await zipOf(files), name);
+      batch.wrote = `Saved ${name}, with ${plural(files.length - 2, 'diagram')} and what was converted`;
+      toast(`Saved ${name}`);
+    } catch (err) {
+      toast(`Couldn\u2019t make the ZIP file: ${readError(err)}`, 'error', 8000);
+    }
+    batch.writing = false;
+    renderBatch();
+  }
+  /* Writes into a folder of the user's choice, under the paths that the files have. A file that
+     is there already is left as it is, and counted: `replace` writes over those too, into the
+     folder that was chosen before. What says what was converted is allograph's own, and is
+     written anew each time. */
+  async function saveBatchFolder(replace = false) {
+    if (batch.reading || batch.writing || !batch.rows.some((row) => row.text)) return;
+    let top = replace && batch.there ? batch.there.top : null;
+    if (!top) {
+      try { top = await window.showDirectoryPicker({ mode: 'readwrite', id: 'allograph-converted' }); } catch (err) {
+        if (!err || err.name !== 'AbortError') toast(`Couldn\u2019t open a folder to write into: ${readError(err)}`, 'error', 7000);
+        return;
+      }
+    }
+    // Nothing is written into the folder that is converted, or into a folder in it: it would be among its files the next time.
+    try {
+      const same = folder.top && typeof top.isSameEntry === 'function' && await top.isSameEntry(folder.top);
+      const inside = !same && folder.top && typeof folder.top.resolve === 'function' && await folder.top.resolve(top);
+      if (same || inside) { toast(`Choose a folder that is not ${same ? '' : 'in '}${folder.name}: nothing is written into the folder that is converted`, 'info', 8000); return; }
+    } catch (_) { /* a folder that cannot be asked is written into as it is */ }
+    batch.writing = true;
+    renderBatch();
+    const files = batchFiles();
+    const left = [];
+    let [wrote, failed] = [0, ''];
+    try {
+      for (const file of files) {
+        const parts = file.path.split('/');
+        let dir = top;
+        for (const part of parts.slice(0, -1)) dir = await dir.getDirectoryHandle(part, { create: true });
+        const name = parts[parts.length - 1];
+        const own = file.path.startsWith(`${BATCH_REPORT}.`);
+        if (!replace && !own) {
+          let there = true;
+          try { await dir.getFileHandle(name); } catch (_) { there = false; }
+          if (there) { left.push(file.path); continue; }
+        }
+        const writable = await (await dir.getFileHandle(name, { create: true })).createWritable();
+        await writable.write(file.text);
+        await writable.close();
+        wrote++;
+      }
+    } catch (err) { failed = readError(err); }
+    batch.writing = false;
+    batch.there = left.length && !failed ? { top, paths: left } : null;
+    batch.wrote = failed ? `Wrote ${plural(wrote, 'file')} into ${top.name}, and then could not go on: ${failed}`
+      : `Wrote ${plural(wrote, 'file')} into ${top.name}${left.length ? `. ${plural(left.length, 'file')} ${left.length === 1 ? 'was' : 'were'} there already, and ${left.length === 1 ? 'was' : 'were'} left as ${left.length === 1 ? 'it is' : 'they are'}` : ''}`;
+    toast(batch.wrote, failed ? 'error' : 'success', 8000);
+    renderBatch();
+  }
+
+  async function openBatch() {
+    if (isModalOpen(batchModal)) return;
+    if (!folder.name) { toast('Open a folder first: its files are what is converted', 'info', 6000); return; }
+    if (isModalOpen(foldModal)) hideFolder();
+    if (modals.length && !startOnly()) return;
+    closeStart();
+    batchSearch.value = '';
+    openModal(batchModal, batchSearch, hideBatch);
+    await runBatch();
+  }
+  batchModal.addEventListener('click', (e) => {
+    const btn = e.target instanceof Element ? e.target.closest('button') : null;
+    if (!btn || !btn.dataset.sort || !batch.rows.length) return;
+    batch.sort = batch.sort[0] === btn.dataset.sort ? [batch.sort[0], -batch.sort[1]] : [btn.dataset.sort, 1];
+    renderBatch();
+    const again = batchResult.querySelector(`th button[data-sort="${btn.dataset.sort}"]`);
+    if (again) again.focus();
+  });
+  batchSearch.addEventListener('input', debounce(() => { if (batch.rows.length) renderBatch(); }, 120));
+  $('batch-close').addEventListener('click', hideBatch);
+  $('batch-copy').addEventListener('click', () => { if (!batch.reading && batch.rows.length) copyText(batchMarkdown(), 'What was converted is copied as Markdown'); });
+  $('batch-csv').addEventListener('click', () => {
+    if (batch.reading || !batch.rows.length) return;
+    const name = `${batch.of.replace(/[<>:"|?*\\/\u0000-\u001f]/g, '_')}-conversion.csv`;
+    download(new Blob([batchCsv()], { type: 'text/csv;charset=utf-8' }), name);
+    toast(`Saved ${name}`);
+  });
+  $('batch-zip').addEventListener('click', saveBatchZip);
+  $('batch-folder').addEventListener('click', () => saveBatchFolder(false));
+  $('batch-replace').addEventListener('click', () => saveBatchFolder(true));
+  $('fold-convert').addEventListener('click', openBatch);
+
+  /* ============================================================
      THE SETTINGS OF A FOLDER — kept in it, and taken from it
      ============================================================ */
   /* What is set for the work on a folder belongs to the folder: what counts of it, the rules
@@ -27361,6 +27712,7 @@ components:
     { id: 'file.prevInFolder', group: 'File', title: 'Previous file in the folder', menu: 'Previous file', run: () => folderStep(-1), when: () => !!folder.name },
     { id: 'file.rereadFolder', group: 'File', title: 'Read the folder again', menu: 'Read again', sub: 'For files added, removed or changed since', run: rereadFolder, when: () => !!folder.top },
     { id: 'file.profile', group: 'File', title: 'Components of the folder…', menu: 'Components…', sub: 'What every file of the folder says of a component, side by side', run: openProfile, when: () => !!folder.name },
+    { id: 'file.convertFolder', group: 'File', title: 'Convert the folder to Mermaid…', menu: 'Convert to Mermaid…', sub: 'Every file of it that allograph reads, as a Mermaid diagram, with what each conversion kept', run: openBatch, when: () => !!folder.name },
     { id: 'file.scope', group: 'File', title: 'What counts in the folder…', menu: 'What counts…', sub: 'Leave folders and files out of what is listed and read of it', run: openScope, when: () => !!folder.name },
     { id: 'file.settings', group: 'File', title: 'Settings of the folder…', menu: 'Its settings…', sub: 'Its rules, names to leave out, notes and what counts: kept in the folder, or those of this browser', run: openSettings, when: () => !!folder.name },
     { id: 'file.saveSettings', group: 'File', title: 'Save the settings in the folder', sub: 'Its rules, names to leave out, notes and what counts, in a file at its top', run: saveSettings, when: () => !!folder.name, enabled: () => !folderSettings.on || !settingsSaved() },
@@ -27500,7 +27852,7 @@ components:
         ...(foldersKept.list.length ? [{ label: 'Open again', items: () => [
           ...foldersKept.list.map((one) => ({ label: one.name, note: folderSaid(one), checked: one.handle === folder.top, radio: true, run: () => reopenFolder(one.id) })), { sep: true }, cmdRow('file.forgetFolders')
         ] }] : []),
-        ...cmdRows('file.folder', 'file.profile', 'file.scope', 'file.settings', '-', 'file.nextInFolder', 'file.prevInFolder', '-', 'file.rereadFolder', 'file.closeFolder', 'file.forgetFolder')
+        ...cmdRows('file.folder', 'file.profile', 'file.convertFolder', 'file.scope', 'file.settings', '-', 'file.nextInFolder', 'file.prevInFolder', '-', 'file.rereadFolder', 'file.closeFolder', 'file.forgetFolder')
       ] },
       ...cmdRows('file.compare', 'file.impact', 'file.rules', 'file.inventory', 'file.history', '-', 'file.save', 'file.saveAs', 'file.rename', 'file.revert', '-', 'file.toDrawio', 'file.toDrawioElk', 'file.archimateToDrawio', 'file.bpmnToDrawio', 'file.excalidrawToDrawio', 'file.umlToPlantuml', 'file.toMermaid'),
       // What a conversion was made from is kept, and this is the way back to it.

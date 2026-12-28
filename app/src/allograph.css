@@ -1348,6 +1348,14 @@ kbd:empty { display: none; }
 .inv-table td i { display: block; font-style: normal; font-size: 11.5px; color: var(--fg-2); }
 .inv-table td:last-child { white-space: nowrap; }
 .inv-more { margin-left: 6px; font-size: 11px; color: var(--fg-2); font-variant-numeric: tabular-nums; }
+/* A folder that is converted: where the diagrams are written to, and a file that could not be converted */
+.batch-out .btn { padding: 4px 11px; font-size: 12px; }
+.batch-said { color: var(--fg-1); }
+.batch-table tr.is-off td, .batch-table tr.is-off td b { color: var(--fg-2); }
+.batch-table td:last-child { white-space: normal; min-width: 110px; }
+.batch-table td:first-child { min-width: 180px; }
+.batch-table td:nth-child(2) { white-space: nowrap; overflow-wrap: normal; }
+.batch-table td:nth-child(3) { min-width: 96px; overflow-wrap: normal; }
 /* The history of several versions: the versions in order, and a column to each in the tables */
 .history { width: min(1280px, 100%); }
 .hist-box-body { display: flex; flex-direction: column; gap: 10px; padding: 2px 20px 14px; }
