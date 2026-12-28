@@ -20221,30 +20221,42 @@ components:
     const oneLine = (text) => marks(text).replace(/\s+/g, ' ').trim();
 
     const touched = new Set(s.links.flatMap((line) => [line.from, line.to]));
-    // The groups, by their title: those that are a thing of the file, and those that things only name.
+    /* The groups: those that are a thing of the file, each told by that thing, and those that
+       things only name, by their title. A thing says the group that it is in by its title, and
+       where its reader can by the thing itself that it stands in, as `within`: so two frames of
+       one title, as a "Data" in Europe and a "Data" in America, stay two, each with its own
+       things. What things stand in may be a thing that is drawn as one, as a state that holds
+       states: it is written where it stands, and what it holds as a group of its title. Where
+       the title is all that is said, the group is the first frame of that title. */
     const groups = new Map();
-    const group = (title) => {
-      if (!groups.has(title)) groups.set(title, { title, node: null, inside: [], groups: [], parent: '' });
-      return groups.get(title);
+    const group = (key) => {
+      if (!groups.has(key)) groups.set(key, { key, title: typeof key === 'string' ? key : key.name, node: typeof key === 'string' || !key.aside ? null : key, inside: [], groups: [], parent: '' });
+      return groups.get(key);
     };
-    const members = new Map();
-    for (const node of s.nodes) if (node.group) members.set(node.group, (members.get(node.group) || 0) + 1);
-    const isGroup = (node) => node.aside && members.has(node.name) && node.name !== '';
+    const byId = new Map(s.nodes.map((node) => [String(node.id), node]));
+    const frames = new Map();
+    for (const node of s.nodes) if (node.aside && node.name) frames.set(node.name, [...(frames.get(node.name) || []), node]);
+    const where = new Map(s.nodes.map((node) => {
+      if (!node.group) return [node, ''];
+      const within = node.within != null && node.within !== '' ? byId.get(String(node.within)) : null;
+      if (within && within !== node && within.name === node.group) return [node, within];
+      return [node, (frames.get(node.group) || []).find((one) => one !== node) || node.group];
+    }));
+    const holds = new Set([...where.values()].filter((key) => key && typeof key !== 'string'));
+    const isGroup = (node) => node.aside && holds.has(node);
+    for (const node of s.nodes) if (isGroup(node)) group(node).parent = where.get(node);
     for (const node of s.nodes) {
-      if (isGroup(node)) { const g = group(node.name); g.node = g.node || node; g.parent = node.group && node.group !== node.name ? node.group : ''; }
-    }
-    for (const node of s.nodes) {
-      if (isGroup(node) && groups.get(node.name).node === node) continue;
+      if (isGroup(node)) continue;
       // A frame or a text that stands alone, and a place that lines only pass through, are kept where a line touches them.
       if ((node.aside || node.through) && !touched.has(node.id)) continue;
-      if (node.group) group(node.group).inside.push(node); else group('').inside.push(node);
+      group(where.get(node)).inside.push(node);
     }
     if (!groups.has('')) group('');
     for (const g of groups.values()) {
-      if (!g.title) continue;
+      if (g.key === '') continue;
       // A group that names one around it which is itself inside this one would never be written.
       let around = g.parent && groups.has(g.parent) ? g.parent : '';
-      for (let at = around, steps = 0; at; at = groups.get(at).parent, steps++) if (at === g.title || steps > 50) { around = ''; break; }
+      for (let at = around, steps = 0; at; at = groups.get(at).parent, steps++) if (at === g.key || steps > 50) { around = ''; break; }
       g.parent = around;
       groups.get(around).groups.push(g);
     }
@@ -26779,6 +26791,7 @@ components:
   const batchSearch = $('batch-search');
   const BATCH_ROWS_MOST = 1000;                // the most rows that the window lists: all of them are saved
   const BATCH_REPORT = 'allograph.conversion';   // what says what was converted is written under this name, as .md and as .csv
+  const BATCH_PAGES_MOST = 40;                 // the most diagrams of one model or description that are written by themselves
   /* `rows`: one to each file or diagram, { file, path, kind, out, text, as, things, lines, kept,
      changed, lost, counted, state, why }: `state` is 'made' for one that was converted, 'same'
      for one that is Mermaid already and 'none' for one that could not be, with `why`. `out` is
@@ -26789,18 +26802,21 @@ components:
   const hideBatch = () => { batch.turn++; batch.reading = false; closeModal(batchModal); };
 
   /* The name that a converted file is written under: its own with .mmd for its ending, in its
-     own folder. A diagram of a Markdown file has its number, and where two files would have
-     one name, as overview.vsdx beside overview.drawio, the later keeps its own ending before
-     the new one: overview.drawio.mmd. `taken`: the names that are given already. */
-  function batchOut(path, part, taken) {
+     own folder. A diagram of a Markdown file has its number, a diagram of a model or of a
+     description its name, and where two files would have one name, as overview.vsdx beside
+     overview.drawio, the later keeps its own ending before the new one: overview.drawio.mmd.
+     `taken`: the names that are given already. */
+  function batchOut(path, part, taken, page = '') {
     const at = path.lastIndexOf('/') + 1;
     const safe = (text) => text.replace(/[<>:"|?*\\\u0000-\u001f]/g, '_');
     const [dir, name] = [path.slice(0, at), safe(path.slice(at))];
     const n = (/diagram (\d+) of/.exec(part) || [])[1];
-    const tail = `${n ? `.${n}` : ''}.mmd`;
-    let out = `${dir}${baseName(name)}${tail}`;
-    if (taken.has(out.toLowerCase())) out = `${dir}${name}${tail}`;
-    for (let i = 2; taken.has(out.toLowerCase()); i++) out = `${dir}${name}${n ? `.${n}` : ''}.${i}.mmd`;
+    // The name of a diagram, as a part of the name of a file: its letters and numbers, with a stroke between its words.
+    const called = page ? `.${page.normalize('NFKD').replace(/\p{M}+/gu, '').replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'diagram'}` : '';
+    const tail = `${n ? `.${n}` : ''}${called}`;
+    let out = `${dir}${baseName(name)}${tail}.mmd`;
+    if (taken.has(out.toLowerCase())) out = `${dir}${name}${tail}.mmd`;
+    for (let i = 2; taken.has(out.toLowerCase()); i++) out = `${dir}${name}${tail}.${i}.mmd`;
     taken.add(out.toLowerCase());
     return out;
   }
@@ -26817,8 +26833,9 @@ components:
       rows.push(row);
       try {
         // A Mermaid diagram is what the others become: it is taken as it is, so that what is written is all of the folder.
+        // A Mermaid file keeps its name. A Mermaid diagram out of a Markdown file is no such file, and gets a name of its own.
         if (held.kind === 'mermaid') {
-          Object.assign(row, { state: 'same', text: held.text.endsWith('\n') ? held.text : `${held.text}\n`, out: held.part ? batchOut(entry.path, held.part, taken) : entry.path });
+          Object.assign(row, { state: 'same', text: held.text.endsWith('\n') ? held.text : `${held.text}\n`, out: entry.kind === 'mermaid' ? entry.path : batchOut(entry.path, held.part, taken) });
           continue;
         }
         if (!canCompare(held.kind)) throw new Error('Not a kind of file that is read for what it holds.');
@@ -26835,6 +26852,34 @@ components:
           const sum = (what) => holds.reduce((n, one) => n + fidelityCount(one, what), 0);
           Object.assign(row, { counted: true, kept: holds.reduce((n, one) => n + one.kept, 0), changed: sum('changed'), lost: sum('lost') });
         } catch (err) { row.why = `What it kept could not be counted: ${readError(err)}`; }
+        /* A model or a description holds diagrams of several kinds, and all of it together is a
+           flowchart, which has no place for the members of a class or the order of a sequence.
+           Each diagram of it that Mermaid has a kind for is written by itself as well, as the
+           editor converts the one that is shown: its classes, each sequence, each machine of
+           states, the schemas of an API. */
+        if (isWritten(held.kind)) {
+          let pages = [];
+          try { pages = writtenRead(held.kind, held.text, entry.name).filter((page) => HELD_PAGES.has(page.kind)); } catch (_) { /* the whole of it stands */ }
+          for (const page of pages.slice(0, BATCH_PAGES_MOST)) {
+            try {
+              const lines = umlPageSource(page).text;
+              const shown = structure(raw.what);
+              plantumlDrawn(await plantumlRead(lines.join('\n')), shown, '', lines);
+              const one = structureAsMermaid(shown, `\u201c${page.name}\u201d of ${row.file}`, 'plantuml');
+              if (one.type === 'flowchart' || !one.things) continue;
+              const part = { ...blank(held.part, held.kind), file: `${row.file} \u00b7 ${page.name}`, state: 'made', text: one.text, as: one.as, things: one.things, lines: one.lines, out: batchOut(entry.path, held.part, taken, page.name) };
+              rows.push(part);
+              try {
+                const read = Object.assign(settle(shown, 'occurrence', true), { kind: held.kind });
+                const back = Object.assign(settle(await structureOf('mermaid', one.text), 'occurrence', true), { kind: 'mermaid' });
+                const holds = fidelityOf(read, back, { name: part.file, kind: held.kind, text: held.text || '' }, { name: part.out, kind: 'mermaid', text: one.text }, true).features.filter((feature) => !feature.looks);
+                const sum = (what) => holds.reduce((n, feature) => n + fidelityCount(feature, what), 0);
+                Object.assign(part, { counted: true, kept: holds.reduce((n, feature) => n + feature.kept, 0), changed: sum('changed'), lost: sum('lost') });
+              } catch (err) { part.why = `What it kept could not be counted: ${readError(err)}`; }
+            } catch (_) { /* a diagram that cannot be drawn is in the flowchart of the whole */ }
+          }
+          if (pages.length > BATCH_PAGES_MOST) row.why = [row.why, `${plural(pages.length - BATCH_PAGES_MOST, 'more diagram')} of it ${pages.length - BATCH_PAGES_MOST === 1 ? 'is' : 'are'} not written by ${pages.length - BATCH_PAGES_MOST === 1 ? 'itself' : 'themselves'}: the first ${BATCH_PAGES_MOST} are`].filter(Boolean).join('. ');
+        }
       } catch (err) {
         row.why = err && err.nothing ? `Nothing in it to convert: ${readError(err)}` : readError(err);
       }
@@ -26908,7 +26953,7 @@ components:
   // What stands under the table: what was not converted, and what a conversion does not keep.
   function batchNotes() {
     return [
-      batch.rows.some((row) => row.state === 'made') ? 'Where things stood and how they were drawn is not kept, and a file with several pages or diagrams becomes one diagram of all that it holds.' : '',
+      batch.rows.some((row) => row.state === 'made') ? 'Where things stood and how they were drawn is not kept. A file with several pages or diagrams becomes one diagram of all that it holds, and a model or a description is written diagram by diagram as well, where Mermaid has a kind for the diagram.' : '',
       batch.left ? `${plural(batch.left, 'more file')} ${batch.left === 1 ? 'was' : 'were'} not converted: a folder is converted up to ${PROFILE_FILES_MOST} files at a time, and What counts makes room for the others.` : '',
       folder.out.length ? `${folderOutSaid()} ${folder.out.length === 1 ? 'is' : 'are'} left out of what counts of the folder, and ${folder.out.length === 1 ? 'is' : 'are'} not converted.` : '',
       batch.others ? `${plural(batch.others, 'other file')} of the folder ${batch.others === 1 ? 'is' : 'are'} of no kind that allograph reads for what it holds, and ${batch.others === 1 ? 'is' : 'are'} not listed.` : ''

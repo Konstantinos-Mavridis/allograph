@@ -965,7 +965,7 @@ A file that is a diagram of one kind is written as that kind, and keeps what a f
 | Anything else | a flowchart | The components, the groups they are in and the dependencies between them |
 
 - **A model and a description hold diagrams of several kinds**, so the diagram that is shown comes first. It is converted by itself where it is of one of those kinds: the classes, a state machine, a sequence or an activity of a UML model, and the schemas or the messages of an OpenAPI or AsyncAPI description. On any other page it is the whole file: as a class diagram where the file holds nothing but classes, and otherwise as a flowchart
-- **The flowchart** is the reading of the [comparison](#comparing-two-files); the table there says what is read of each kind. A group is a subgraph, also one inside another: the clusters of a graph, the lanes of a process, the containers of a system with their components. A thing keeps its shape where its file says what it is (a database, a queue, a decision, an event, a person), and of a model its kind as well, under its name: `«container»`, `«business actor»`. A line keeps its words, its direction and whether it is dashed
+- **The flowchart** is the reading of the [comparison](#comparing-two-files); the table there says what is read of each kind. A group is a subgraph, also one inside another: the clusters of a graph, the lanes of a process, the containers of a system with their components. Two groups of one title stay two, each with its own things: a `Data` in Europe and a `Data` in America. A thing keeps its shape where its file says what it is (a database, a queue, a decision, an event, a person), and of a model its kind as well, under its name: `«container»`, `«business actor»`. A line keeps its words, its direction and whether it is dashed
 - **Names are kept** where Mermaid can read them as they are, as those of tables, classes and states mostly are. Others become ids that can be read (`orderApi`) and keep their words as the label, also where Mermaid would take a name for a word of its own, as `end`
 - The diagram is a new document, not saved yet, and **File > Back to…** returns to what it was made from. Its first lines say which file that was and how much it holds
 
@@ -1007,8 +1007,9 @@ A conversion is of the document in the editor. At the start of an engagement the
 
 - **A row to each diagram**: what it became, a flowchart, or a sequence, an entity relationship, a class or a state diagram where the file is one; what it is written as; how many components and dependencies it has; and how much of the file is kept, changed and lost
 - **What it kept is counted by reading it back**, as [after any conversion](#what-a-conversion-kept): the Mermaid that was written is read as any file is, and held against what the source holds. Nothing of it is taken on trust
-- **Each diagram of a Markdown file is a file of its own**, written under the name of the file and its number, as `README.2.mmd`
-- **A Mermaid file is taken as it is**, so that what is written is all of the folder
+- **Each diagram of a Markdown file is a file of its own**, written under the name of the file and its number, as `README.2.mmd`, and the one diagram of a file under the name alone, as `README.mmd`
+- **A model and a description are written diagram by diagram as well.** All of such a file together is a flowchart, which has no place for the members of a class or the order of a sequence. So each diagram of it that Mermaid has a kind for is a row and a file of its own, beside the flowchart of the whole: the classes, a state machine, a sequence or an activity of a UML model, and the schemas or the messages of an OpenAPI or AsyncAPI description. It is written under the name of the file and of the diagram, as `orders.Schemas.mmd`
+- **A Mermaid file is taken as it is** and keeps its name, so that what is written is all of the folder
 - **A file keeps its path, and gets `.mmd` for its ending**: `docs/overview.vsdx` is written as `docs/overview.mmd`. Where two files would have one name, as a drawing beside the Mermaid file of its name, the later keeps its own ending before the new one: `docs/overview.puml.mmd`
 - **Into a folder** writes each diagram under its path in a folder that you choose, in Edge and Chrome. **Nothing is written into the folder that is converted**, or into a folder in it. A file that is there already is left as it is, and it says how many: **Replace those** writes over them
 - **As a ZIP file** saves all of them in one file, in every browser
@@ -1020,12 +1021,30 @@ A conversion is of the document in the editor. At the start of an engagement the
 What it doesn't do:
 
 - **Mermaid is all that it writes.** A whole folder is not converted to draw.io or to PlantUML
-- **A file with several pages or diagrams becomes one diagram** of all that it holds: the pages of a draw.io file, the views of a model. In the editor, a diagram of a model that is shown is converted by itself
+- **A file with several pages or views becomes one diagram** of all that it holds: the pages of a draw.io file, the views of an ArchiMate model or of a Structurizr workspace. Of a UML model and an API description, a diagram that Mermaid has no kind for is in the flowchart of the whole only, and no more than 40 diagrams of one file are written by themselves: it says how many more there are
 - A draw.io page that draw.io made from Mermaid is converted by what it holds here, and not from the Mermaid that it keeps, as it is in the editor
 - Where things stood and how they were drawn is not kept, as in any conversion to Mermaid
 - A folder is converted up to 300 files at a time, and it says how many more there are
 - What each file lost is counted, and not listed: every thing that is changed or lost stands in the report of one file, in the editor, after that file is converted
-- It was tried on a folder of nine diagrams of six kinds, which the tests carry. It was not yet tried on the folders of real projects
+- What is counted of a drawing whose shapes have no words is nothing: it is converted, and its row says that there was no component to count
+
+### What real folders showed
+
+It was tried on 1,222 public files in 24 folders: the 13 projects that tell one system in several kinds of file (366 files of Tractus-X, TraderX, Mojaloop, gematik, OpenTelemetry's demo and others), and eleven repositories of drawings and models of one kind each, among them draw.io's own examples, the BPMN reference diagrams, Archi's models, D2's documentation, the examples of the DBML project and Structurizr's tests.
+
+- **1,301 rows came of them: 1,147 diagrams converted**, as 640 flowcharts, 196 sequence, 170 entity relationship, 98 class and 43 state diagrams, 41 that were Mermaid already, and 113 files that were not converted, each with why: a DBML file with no table, a workspace with no model, a D2 file that imports another
+- **Mermaid's own parser takes all 1,147.** Each of the 987 that come of a text file is, letter for letter, what that document by itself is converted to
+- **Every ZIP file was read back**, by the list at its end and with a sum worked out a second way: 1,236 files in 24 ZIP files, none wrong. A ZIP file that the page made of a folder of the tests, with a name that is not ASCII in it, was opened by Windows' own unzip and by Info-ZIP's. Written into a folder, the same 1,236 files read back as they were written, a second writing left them, and **Replace those** wrote over them
+- **A folder is converted in seconds**: 46 seconds for all 24, of which 12 for the 300 files of D2's documentation, and 8 for one project whose API description is written as twelve class diagrams. The 13 projects as one folder of 366 files are converted to the first 300, and it says that 40 more are left
+- **How much is kept depends on the kind.** A drawing and a model keep nearly all that is counted of them: 3,652 things of seven ArchiMate models with none lost, 3,565 of 76 draw.io files with 25 lost and two changed, 970 of 22 BPMN files with two lost, 6,308 of 157 DBML schemas with 95 lost. The 249 PlantUML diagrams, most of them sequences, keep 4,896 things and lose 825: of a sequence, the frames and the notes are not kept
+
+Three things were wrong, each now fixed and tested:
+
+- **A README with one Mermaid diagram was written under its own name**, as Mermaid in a file called `README.md`: in five of the 13 projects. It is `README.mmd` now
+- **The flowchart of an API description lost two thirds of what the description holds**: 10,770 of 16,390 things in 24 descriptions, as a flowchart has no place for the members of a schema. The schemas are now written by themselves as well, as 42 class diagrams that keep 9,259 things and lose none, and so are the 77 class and state diagrams of 40 UML models
+- **Two groups of one title were written as one**, which then held the things of both: a database of Europe stood in America. 18 of the 531 text files that become a flowchart have such groups, 14 of them draw.io files, as the columns of a board. This was so in **Convert to Mermaid** and in the [interchange file](#an-interchange-file) as well. Each group is now its own, in all 18 by a reading of the flowchart line by line
+
+It was not yet tried on a team's own folder, and the pictures that Mermaid draws of what was written were not looked at one by one: the parser took them.
 
 ## What a conversion kept
 

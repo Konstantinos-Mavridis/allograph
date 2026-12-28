@@ -6815,7 +6815,7 @@
         ['README.md \u00b7 diagram 2 of 2as README.2.mmd', 'PlantUML', 'a flowchart', '2', '1', '3', '0', '0', '']
       ], 'a row to each diagram: what it became, what it is written as, and what it kept. A file beside a Mermaid file of its name keeps its own ending');
       equal([...document.querySelectorAll('#batch-result .cmp-note')].map((note) => note.textContent), [
-        'Where things stood and how they were drawn is not kept, and a file with several pages or diagrams becomes one diagram of all that it holds.',
+        'Where things stood and how they were drawn is not kept. A file with several pages or diagrams becomes one diagram of all that it holds, and a model or a description is written diagram by diagram as well, where Mermaid has a kind for the diagram.',
         '1 other file of the folder is of no kind that allograph reads for what it holds, and is not listed.'], 'what stands under the table');
     });
     await check('the table is searched and sorted, and taken along as CSV and as Markdown', async () => {
@@ -6876,6 +6876,70 @@
       $('fold-convert').click();
       await until(() => isOpen('modal-batch') && /nothing to convert/.test($('batch-result').textContent), 'the folder to be read');
       equal([$('batch-result').textContent.trim(), $('batch-zip').disabled, $('batch-folder').disabled, $('batch-csv').disabled], ['papers has no file that allograph reads for what it holds: there is nothing to convert.', true, true, true], 'a folder with nothing to convert');
+      $('batch-close').click();
+      await until(() => !isOpen('modal-batch'), 'the window to close');
+      await command('Close the folder');
+    });
+  });
+
+  /* What the folders of real projects showed of it: a README with one Mermaid diagram was written
+     under its own name, as Mermaid in a file that says it is Markdown; of a description, the
+     flowchart of the whole lost most of what its schemas hold; and of two frames of one title,
+     the things of both were written into one. */
+  const ORDERS_API = ['openapi: 3.0.3', 'info:', '  title: Orders API', '  version: 1.0.0', 'paths:', '  /orders:', '    get:', '      operationId: listOrders', '      responses:', "        '200':", '          description: The orders',
+    '          content:', '            application/json:', '              schema:', '                type: array', '                items:', "                  $ref: '#/components/schemas/Order'", 'components:', '  schemas:', '    Order:', '      type: object', '      required: [id]',
+    '      properties:', '        id:', '          type: string', '        customer:', "          $ref: '#/components/schemas/Customer'", '    Customer:', '      type: object', '      properties:', '        name:', '          type: string', ''].join('\n');
+  // Two frames that are both called Data, each with a database of its own.
+  const REGIONS_D2 = 'europe: Europe {\n  data: Data {\n    db: DB\n  }\n}\namerica: America {\n  data: Data {\n    db: DB\n  }\n}\nweb: Web\nweb -> europe.data.db: reads\nweb -> america.data.db\n';
+  // A board of draw.io with two columns of one title. `inside`: each card is a child of its column; otherwise it only lies on it.
+  const boardOfCards = (inside) => {
+    const cell = (id, value, parent, x, y, w, h) => `<mxCell id="${id}" value="${value}" style="rounded=0;" vertex="1" parent="${parent}"><mxGeometry x="${x}" y="${y}" width="${w}" height="${h}" as="geometry"/></mxCell>`;
+    return `<mxfile host="app.diagrams.net"><diagram id="d1" name="Board"><mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>${[
+      cell('a', 'To do', '1', 0, 0, 200, 200), cell('a1', 'Task 1', inside ? 'a' : '1', 20, 40, 100, 40),
+      cell('b', 'To do', '1', 300, 0, 200, 200), cell('b1', 'Task 2', inside ? 'b' : '1', inside ? 20 : 320, 40, 100, 40)].join('')}</root></mxGraphModel></diagram></mxfile>`;
+  };
+  test('Convert: what the folders of real projects showed of a whole folder', {}, async (check) => {
+    await ready();
+    const top = diskFolder('estate',
+      diskFolder('api', diskFile('orders.yaml', ORDERS_API)),
+      diskFolder('boards', diskFile('board.drawio', boardOfCards(true)), diskFile('wall.drawio', boardOfCards(false))),
+      diskFolder('docs', diskFile('flow.mermaid', 'flowchart LR\n  a[Shop] --> b[Bank]\n'), diskFile('\u00dcbersicht.puml', '@startuml\n[Web] --> [API]\n@enduml\n')),
+      diskFile('README.md', '# Estate\n\n```mermaid\nflowchart LR\n  web[Web] --> api[API]\n```\n'),
+      diskFile('regions.d2', REGIONS_D2));
+    window.showDirectoryPicker = async () => top;
+    key('o', { altKey: true, code: 'KeyO' });
+    await folderRead();
+    let files = null;
+    await check('a description is written diagram by diagram as well, and the one Mermaid diagram of a Markdown file under a name of its own', async () => {
+      $('fold-convert').click();
+      await converted();
+      equal(convertedSaid(), '8 diagrams of 7 files of estate: 6 converted to Mermaid (5 as a flowchart, 1 as a class diagram) and 2 Mermaid already. Of 35 things counted in what was converted, 30 are kept as they were, and 5 are lost.', 'what it says first');
+      equal(convertedRows(), [
+        ['api/orders.yamlas api/orders.mmd', 'OpenAPI', 'a flowchart', '3', '2', '5', '0', '5', ''],
+        ['api/orders.yaml \u00b7 Schemasas api/orders.Schemas.mmd', 'OpenAPI', 'a class diagram', '2', '1', '6', '0', '0', ''],
+        ['boards/board.drawioas boards/board.mmd', 'draw.io', 'a flowchart', '2', '0', '3', '0', '0', ''],
+        ['boards/wall.drawioas boards/wall.mmd', 'draw.io', 'a flowchart', '4', '0', '5', '0', '0', ''],
+        ['docs/flow.mermaidas docs/flow.mermaid', 'Mermaid', 'as it is', '', '', '', '', '', ''],
+        ['docs/\u00dcbersicht.pumlas docs/\u00dcbersicht.mmd', 'PlantUML', 'a flowchart', '2', '1', '3', '0', '0', ''],
+        ['README.mdas README.mmd', 'Mermaid', 'as it is', '', '', '', '', '', ''],
+        ['regions.d2as regions.mmd', 'D2', 'a flowchart', '3', '2', '8', '0', '0', '']
+      ], 'the schemas of the description are a row of their own, which lost nothing; a Mermaid file keeps its name, and the diagram of the README gets one');
+      const zip = await output(() => $('batch-zip').click(), 'the ZIP file');
+      files = await unzipped(zip.blob);
+      equal([[...files.keys()], files.get('README.mmd'), files.get('docs/flow.mermaid'), files.get('api/orders.Schemas.mmd').split('\n').slice(2)],
+        [['api/orders.mmd', 'api/orders.Schemas.mmd', 'boards/board.mmd', 'boards/wall.mmd', 'docs/flow.mermaid', 'docs/\u00dcbersicht.mmd', 'README.mmd', 'regions.mmd', 'allograph.conversion.md', 'allograph.conversion.csv'],
+          'flowchart LR\n  web[Web] --> api[API]\n', 'flowchart LR\n  a[Shop] --> b[Bank]\n',
+          ['classDiagram', '  class Order {', '    id: string', '    customer?: Customer', '  }', '  class Customer {', '    name?: string', '  }', '  Order --> Customer : customer', '']],
+        'what is in the ZIP file: no file that says it is Markdown and holds Mermaid, and the schemas with their members');
+    });
+    await check('two frames of one title stay two, each with its own things', async () => {
+      equal(files.get('regions.mmd').split('\n').slice(1), ['%% D2 diagram: 3 components in 4 groups, 2 dependencies. Where they stood and how they were drawn is not kept.', 'flowchart LR',
+        '  subgraph europe["Europe"]', '    subgraph data["Data"]', '      db["DB"]', '    end', '  end',
+        '  subgraph america["America"]', '    subgraph data2["Data"]', '      db2["DB"]', '    end', '  end',
+        '  web["Web"]', '  web -- "reads" --> db', '  web --> db2', ''], 'the Data of Europe and the Data of America, each with its database');
+      equal(files.get('boards/board.mmd').split('\n').slice(2), ['flowchart LR', '  subgraph toDo["To do"]', '    task1["Task 1"]', '  end', '  subgraph toDo2["To do"]', '    task2["Task 2"]', '  end', ''], 'two columns of a board, each with its card');
+      equal(files.get('boards/wall.mmd').split('\n').slice(2), ['flowchart LR', '  subgraph toDo["To do"]', '    task1["Task 1"]', '  end', '  subgraph toDo2["To do"]', '    task2["Task 2"]', '  end', '  toDo3["To do"]', '  toDo4["To do"]', ''],
+        'and where the columns are shapes that the cards only lie on: each is a thing, and what lies on it a group of its title');
       $('batch-close').click();
       await until(() => !isOpen('modal-batch'), 'the window to close');
       await command('Close the folder');
